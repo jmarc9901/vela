@@ -1,0 +1,56 @@
+name: Idea
+description: Propuesta de función o mejora
+title: "[idea] "
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Antes de proponer, revisa el [roadmap](../docs/ROADMAP.md): puede que ya esté planeado.
+
+        Vela no acepta telemetría, tiendas de extensiones ni dependencias de webview.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Qué problema resuelve
+      description: Describe la situación real, no la solución. ¿Qué te obliga a salir de Vela hoy?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Propuesta
+      description: Cómo lo resolverías. Si hay alternativas, menciónalas.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área
+      options:
+        - Editor
+        - Navegación / búsqueda
+        - Constelación
+        - IA
+        - Plugins
+        - Git
+        - Consola
+        - Temas / diseño
+        - Rendimiento
+        - Accesibilidad
+        - Otro
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Restricciones del proyecto
+      options:
+        - label: Mi propuesta no requiere telemetría ni servicios externos obligatorios.
+          required: true
+        - label: Mi propuesta funciona sin conexión salvo la IA que yo configure.
+          required: true

@@ -1,0 +1,31 @@
+# Binarios y artefactos
+/target
+*.exe
+*.pdb
+*.dSYM
+/dist
+/releases
+
+# Configuración local de Vela (nunca debe subirse)
+.vela/
+!.vela/README.md
+
+# Secretos
+.env
+.env.*
+*.key
+*.pem
+vela-key*
+
+# Editores / sistema
+.vscode/
+.idea/
+*.swp
+*.swo
+Thumbs.db
+desktop.ini
+
+# Logs y temporales
+*.log
+*.tmp
+*.bak

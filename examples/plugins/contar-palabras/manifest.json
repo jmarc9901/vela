@@ -1,0 +1,10 @@
+{
+  "id": "vela.contar-palabras",
+  "name": "Contar palabras",
+  "version": "1.0.0",
+  "description": "Cuenta palabras y líneas de la selección o del archivo activo.",
+  "command": "python",
+  "args": ["plugin.py"],
+  "permissions": ["editor:read", "workspace:read"],
+  "homepage": "https://linktr.ee/iam_jmarc"
+}

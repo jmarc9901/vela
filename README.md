@@ -1,0 +1,200 @@
+# Vela
+
+**IDE nativo, local-first, con privacidad visible.**
+Escrito en Rust + egui. Sin webview, sin Electron, sin cuentas, sin telemetría.
+
+> Creado por **Juan Marcos Bravo Medina — JMArc** · Santiago de Cuba
+> [linktr.ee/iam_jmarc](https://linktr.ee/iam_jmarc)
+
+---
+
+## Por qué existe
+
+La mayoría de los IDE modernos son aplicaciones web empaquetadas: consumen cientos de
+megabytes de RAM antes de abrir un archivo y envían datos a servicios que no controlas.
+Vela toma el camino opuesto:
+
+- **Un solo ejecutable nativo** (Rust, sin webview). Arranca rápido en equipos modestos.
+- **Todo local por defecto.** El único tráfico de red posible es el que tú inicias hacia tu
+  proveedor de IA, y queda registrado.
+- **IA como colaborador lateral**, no como centro de la experiencia.
+- **Extensiones sin tienda.** Tú escribes, auditas e instalas tus plugins; Vela los ejecuta
+  aislados en procesos separados y con permisos explícitos.
+
+## Identidad visual: *Marea*
+
+Paleta de abismo profundo con acento bioluminiscente menta. Cuatro temas incluidos y temas
+propios en JSON que solo pueden **recolorear** la interfaz, nunca cambiar su comportamiento.
+
+| Tema | Carácter |
+|---|---|
+| **Marea** | Abismo azul-verdoso, acento menta |
+| **Abismo** | Azul profundo, acento cian |
+| **Amanecer** | Claro, papel cálido, verde tinta |
+| **Alto contraste** | Negro puro, acento amarillo (accesibilidad) |
+
+## Lo que hace diferente a Vela
+
+### Constelación
+El proyecto como mapa: cada archivo es un nodo, las importaciones son aristas, el calor indica
+recencia de edición y el color identifica la extensión. Zoom, arrastre, clic para abrir.
+Sirve para orientarse en repositorios grandes sin leer un árbol infinito.
+
+### Marea — libro de privacidad
+Cada llamada a IA se registra en `ledger.jsonl`: hora, proveedor, modelo, tamaño del prompt,
+tokens estimados, si fue local o nube. Con **modo estricto local** activado, Vela rechaza
+cualquier endpoint que no sea `localhost`, y lo dice en pantalla.
+
+### Gobernador de recursos
+Tres perfiles —**Brisa**, **Marea**, **Tormenta**— más un modo automático que degrada la
+animación y limita escaneos e indexación cuando el equipo va justo. Pensado para portátiles
+viejos sin renunciar a la experiencia en equipos potentes.
+
+### Plugins aislados
+Cada plugin es un **proceso externo** que habla JSON-RPC por stdio. Puede estar escrito en
+Python, Node, Go, Rust o lo que prefieras. Vela le concede permisos explícitos
+(`editor:read`, `editor:write`, `workspace:read`, `ai`) y pide confirmación la primera vez
+(TOFU): si cambian la versión o los permisos, vuelve a preguntar.
+
+### Consola
+Terminal sin PTY: ejecuta comandos reales (`cmd /C`, `sh -c`), transmite stdout/stderr y
+permite presets en `.vela/tasks.json`. Sin ventanas negras parpadeando en Windows.
+
+### Notch
+Una vista compacta *always-on-top* con estado de build, rama Git, pruebas y consumo. Útil
+para vigilar el proyecto mientras trabajas en otra ventana.
+
+## Estado del proyecto
+
+Vela está en desarrollo activo. Esta es la verdad, sin adornos:
+
+**Funciona hoy**
+- Editor con resaltado de sintaxis, gutter, búsqueda/reemplazo, undo/redo, selección múltiple de línea base.
+- Árbol de proyecto, búsqueda de texto, pestañas, guardado, sesión persistente.
+- Command palette, ir a línea, paleta de archivos.
+- Constelación del proyecto.
+- Git por CLI: estado, diff, staging, commit.
+- Consola con tareas.
+- IA local (Ollama) y compatible OpenAI, con streaming y ledger.
+- Plugins por proceso con permisos y confianza TOFU.
+- Temas incluidos y personalizados.
+
+**Todavía no**
+- LSP (autocompletado, diagnósticos, ir a definición).
+- Depuración.
+- Splits de editor y multi-workspace en la misma ventana.
+- Soporte remoto (SSH/WSL).
+- Firma de actualizaciones.
+
+El roadmap vive en [`docs/ROADMAP.md`](docs/ROADMAP.md).
+
+## Compilar
+
+Requisitos: Rust estable (1.78+). En Windows puedes usar el toolchain **GNU** o **MSVC**.
+
+```powershell
+# desarrollo
+cargo run
+
+# release optimizado
+cargo run --release
+```
+
+Si usas el toolchain GNU y el enlazador se queja de `dlltool.exe`, instala MinGW-w64
+(por ejemplo [WinLibs](https://winlibs.com/)) y añade su carpeta `bin` al `PATH`. Con MSVC
+necesitas *Visual Studio Build Tools* con la carga de trabajo de C++.
+
+Vela usa TLS nativo del sistema (`native-tls`): Schannel en Windows, Security.framework en
+macOS, OpenSSL del sistema en Linux. No compila anillos criptográficos propios ni requiere
+un compilador de C.
+
+## Uso rápido
+
+```powershell
+# abrir una carpeta
+vela-ide.exe "C:\ruta\al\proyecto"
+```
+
+| Atajo | Acción |
+|---|---|
+| `Ctrl+P` | Paleta de archivos |
+| `Ctrl+Shift+P` / `Ctrl+K` | Paleta de comandos |
+| `Ctrl+G` | Ir a línea |
+| `Ctrl+S` / `Ctrl+Shift+S` | Guardar / guardar todo |
+| `Ctrl+W` | Cerrar pestaña |
+| `Ctrl+Tab` | Siguiente pestaña |
+| `Ctrl+B` | Mostrar/ocultar barra lateral |
+| `Ctrl+J` | Panel de IA |
+| `Ctrl+F` / `Ctrl+Shift+F` | Buscar en archivo / en proyecto |
+| `Ctrl+,` | Ajustes |
+| `Ctrl+Shift+O` | Abrir carpeta |
+| `Ctrl+Shift+M` | Constelación |
+| `Ctrl+Shift+J` | Consola |
+| `Ctrl+Shift+N` | Notch |
+| `Esc` | Cerrar superposición |
+
+## Configuración
+
+Todo vive en `%APPDATA%\Vela\` (Windows), `~/.config/Vela/` (Linux) o
+`~/Library/Application Support/Vela/` (macOS):
+
+```
+Vela/
+  config.json      ajustes, confianza de plugins
+  ledger.jsonl     libro de privacidad de IA
+  themes/*.json    temas propios
+  plugins/*/       plugins globales (manifest.json + tu código)
+```
+
+La sesión del proyecto se guarda en `<proyecto>/.vela/session.json` y las tareas en
+`<proyecto>/.vela/tasks.json`. Copia `.vela/` y tendrás una sesión portable.
+
+**Tu clave de API de IA nunca se escribe en disco.** Vive en memoria durante la sesión; puedes
+inyectarla con la variable de entorno `VELA_API_KEY`.
+
+## Personalizar sin tocar el código oficial
+
+- **Temas** → `themes/*.json` (ver [`docs/CUSTOMIZATION.md`](docs/CUSTOMIZATION.md))
+- **Plugins** → `plugins/*/manifest.json` (ver [`docs/PLUGINS.md`](docs/PLUGINS.md))
+- **Tareas** → `.vela/tasks.json`
+- **Ajustes** → `config.json` o la vista de Ajustes
+
+Nada de esto requiere modificar el código de Vela ni recompilar. Si actualizas Vela, tus
+personalizaciones siguen ahí.
+
+## Seguridad
+
+- Sin telemetría, sin CDNs, sin cuentas.
+- La IA solo contacta el endpoint que configures; el modo estricto local lo verifica.
+- Los plugins son procesos, no código enlazado: un plugin roto no tumba el IDE.
+- Los permisos se aplican en el host, no se confían al plugin.
+- Las claves no se persisten.
+
+Detalles y modelo de amenazas en [`docs/SECURITY-MODEL.md`](docs/SECURITY-MODEL.md).
+
+## Documentación
+
+- [Arquitectura](docs/ARCHITECTURE.md)
+- [Plugins](docs/PLUGINS.md)
+- [Personalización](docs/CUSTOMIZATION.md)
+- [IA y privacidad](docs/AI.md)
+- [Diseño](docs/DESIGN.md)
+- [Modelo de seguridad](docs/SECURITY-MODEL.md)
+- [Roadmap](docs/ROADMAP.md)
+
+## Contribuir
+
+Lee [`CONTRIBUTING.md`](CONTRIBUTING.md). Se aceptan correcciones, mejoras de rendimiento,
+temas, plugins de ejemplo y traducciones. No se aceptan cambios que introduzcan telemetría,
+publicidad o dependencias de una tienda.
+
+## Licencia
+
+MIT © 2026 Juan Marcos Bravo Medina (JMarc). Ver [LICENSE](LICENSE) y [NOTICE](NOTICE).
+La atribución al autor debe conservarse en forks y redistribuciones.
+
+---
+
+<p align="center">
+  <strong>Vela</strong> · hecho en Santiago de Cuba · <a href="https://linktr.ee/iam_jmarc">JMarc</a>
+</p>

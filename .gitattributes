@@ -1,0 +1,10 @@
+* text=auto eol=lf
+
+*.exe binary
+*.png binary
+*.ico binary
+*.jpg binary
+*.zip binary
+
+docs/* linguist-documentation
+examples/* linguist-vendored=false

@@ -1,0 +1,10 @@
+{
+  "id": "vela.slugify",
+  "name": "Slugify",
+  "version": "1.0.0",
+  "description": "Convierte la selección en un slug ASCII, seguro para URLs y nombres de archivo.",
+  "command": "node",
+  "args": ["plugin.js"],
+  "permissions": ["editor:read", "editor:write"],
+  "homepage": "https://linktr.ee/iam_jmarc"
+}

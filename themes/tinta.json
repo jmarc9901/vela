@@ -1,0 +1,27 @@
+{
+  "name": "tinta",
+  "label": "Tinta",
+  "base": "amanecer",
+  "colors": {
+    "bg": "#f3f1ea",
+    "bg_panel": "#fbfaf6",
+    "bg_elev": "#ffffff",
+    "bg_input": "#ece8dd",
+    "bg_hover": "#e4dfd1",
+    "line": "#d6cfbd",
+    "line_soft": "#e6e1d4",
+    "text": "#1c2530",
+    "text_muted": "#5a6a78",
+    "text_faint": "#8b98a4",
+    "accent": "#0f7a63",
+    "accent_soft": "#cfe8e0",
+    "blue": "#2b5fa8",
+    "amber": "#8a5a1e",
+    "red": "#a63a4a",
+    "green": "#0f7a63",
+    "sel": "#cfe8e0",
+    "gutter": "#8b98a4",
+    "editor_bg": "#fbfaf6",
+    "shadow": "#3c321e"
+  }
+}

@@ -1,0 +1,11 @@
+[package]
+name = "webbrowser"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Shim mínimo de webbrowser para Vela: abre URLs con la herramienta del sistema, sin enlazar shlwapi."
+repository = "https://linktr.ee/iam_jmarc"
+
+[lib]
+name = "webbrowser"
+path = "src/lib.rs"

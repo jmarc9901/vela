@@ -1,0 +1,27 @@
+{
+  "name": "bruma",
+  "label": "Bruma",
+  "base": "marea",
+  "colors": {
+    "bg": "#080d12",
+    "bg_panel": "#0c131a",
+    "bg_elev": "#111b24",
+    "bg_input": "#0e171e",
+    "bg_hover": "#16232e",
+    "line": "#1e2e3b",
+    "line_soft": "#182530",
+    "text": "#dce8f1",
+    "text_muted": "#8ba3b6",
+    "text_faint": "#5c7385",
+    "accent": "#7fe3c8",
+    "accent_soft": "#1c3a36",
+    "blue": "#8cb4ff",
+    "amber": "#f5b877",
+    "red": "#f07084",
+    "green": "#7fe3c8",
+    "sel": "#1e4a44",
+    "gutter": "#51677a",
+    "editor_bg": "#070c11",
+    "shadow": "#000000"
+  }
+}

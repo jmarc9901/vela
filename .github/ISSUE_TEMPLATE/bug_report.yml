@@ -1,0 +1,71 @@
+name: Error
+description: Algo no funciona como debería en Vela
+title: "[bug] "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por tomarte el tiempo de reportar. Un buen reporte se puede reproducir.
+
+        Si el problema es de seguridad, **no lo publiques aquí**: consulta [SECURITY.md](../SECURITY.md).
+
+  - type: input
+    id: version
+    attributes:
+      label: Versión de Vela
+      placeholder: "0.1.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Sistema operativo
+      options:
+        - Windows 10/11
+        - Linux
+        - macOS
+        - Otro (indícalo abajo)
+    validations:
+      required: true
+
+  - type: input
+    id: toolchain
+    attributes:
+      label: Toolchain y cómo lo compilaste
+      placeholder: "Rust 1.78 msvc, cargo run --release / binario descargado"
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos para reproducir
+      placeholder: |
+        1. Abrir una carpeta con…
+        2. Pulsar Ctrl+…
+        3. Ver…
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Qué esperabas que pasara
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Qué pasó en realidad
+      description: Si hay un mensaje de error, pégalo completo. Si es visual, pega una captura.
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Contexto adicional
+      description: |
+        Tamaño del proyecto, lenguaje, plugins instalados, proveedor de IA.
+        No pegues claves API ni rutas privadas.

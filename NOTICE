@@ -1,0 +1,33 @@
+Vela — IDE nativo local-first
+Copyright (c) 2026 Juan Marcos Bravo Medina (JMarc)
+
+Autor / Autor original / Original author:
+    Juan Marcos Bravo Medina (JMarc)
+    Santiago de Cuba
+    https://linktr.ee/iam_jmarc
+
+Este aviso debe conservarse en cualquier redistribución, fork o trabajo
+derivado, junto con el archivo LICENSE. La atribución visible en la aplicación
+(Acerca de → Vela) también forma parte de la identidad del proyecto.
+
+This notice must be preserved in any redistribution, fork or derivative work,
+together with the LICENSE file. The visible in-app attribution (About → Vela)
+is also part of the project's identity.
+
+Componentes de terceros / Third-party components
+------------------------------------------------
+Vela se apoya en crates de código abierto (entre otros):
+    eframe / egui (MIT OR Apache-2.0)
+    serde / serde_json (MIT OR Apache-2.0)
+    ureq (MIT OR Apache-2.0)
+    rfd (MIT)
+    regex (MIT OR Apache-2.0)
+    walkdir (Unlicense OR MIT)
+    dirs (MIT OR Apache-2.0)
+
+Las licencias completas de cada crate están disponibles en su repositorio y
+en Cargo.lock, que fija las versiones exactas usadas.
+
+Vela no incluye binarios, fuentes ni recursos de terceros empaquetados: usa
+fuentes del sistema cuando están disponibles y recurre a las fuentes
+integradas de egui en caso contrario.
