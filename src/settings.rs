@@ -150,6 +150,8 @@ pub struct Settings {
     pub plugin_trust: BTreeMap<String, String>,
     pub ai: AiSettings,
     pub ai_show_ledger: bool,
+    /// Acción → combinación de teclas. Ver `shortcuts::DEFS`.
+    pub shortcuts: BTreeMap<String, String>,
 }
 
 impl Default for Settings {
@@ -190,6 +192,7 @@ impl Default for Settings {
             plugin_trust: BTreeMap::new(),
             ai: AiSettings::default(),
             ai_show_ledger: false,
+            shortcuts: crate::shortcuts::defaults(),
         }
     }
 }
@@ -209,6 +212,10 @@ impl Settings {
         }
         if s.dock_width < 280.0 || s.dock_width > 900.0 {
             s.dock_width = 392.0;
+        }
+        // Añade atajos nuevos sin borrar los que el usuario haya cambiado o vaciado.
+        for (id, combo) in crate::shortcuts::defaults() {
+            s.shortcuts.entry(id).or_insert(combo);
         }
         s
     }
@@ -302,25 +309,84 @@ pub struct TaskPreset {
     pub cmd: String,
 }
 
+pub fn tasks_path(root: &std::path::Path) -> PathBuf {
+    root.join(".vela").join("tasks.json")
+}
+
 pub fn load_tasks(root: &std::path::Path) -> Vec<TaskPreset> {
-    let path = root.join(".vela").join("tasks.json");
+    let path = tasks_path(root);
     std::fs::read_to_string(path)
         .ok()
         .and_then(|t| serde_json::from_str::<Vec<TaskPreset>>(&t).ok())
         .unwrap_or_else(|| {
             vec![
-                TaskPreset { name: "Compilar".into(), cmd: "cargo build".into() },
-                TaskPreset { name: "Probar".into(), cmd: "cargo test".into() },
-                TaskPreset { name: "Formatear".into(), cmd: "cargo fmt".into() },
+                TaskPreset {
+                    name: "Compilar".into(),
+                    cmd: "cargo build".into(),
+                },
+                TaskPreset {
+                    name: "Probar".into(),
+                    cmd: "cargo test".into(),
+                },
+                TaskPreset {
+                    name: "Formatear".into(),
+                    cmd: "cargo fmt".into(),
+                },
             ]
         })
 }
 
+/// Guarda las tareas del proyecto en `.vela/tasks.json` (formato legible).
+pub fn save_tasks(root: &std::path::Path, tasks: &[TaskPreset]) -> Result<(), String> {
+    let path = tasks_path(root);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)
+            .map_err(|e| format!("No se pudo crear {}: {e}", dir.display()))?;
+    }
+    let text = serde_json::to_string_pretty(tasks)
+        .map_err(|e| format!("No se pudieron serializar las tareas: {e}"))?;
+    std::fs::write(&path, text).map_err(|e| format!("No se pudo escribir {}: {e}", path.display()))
+}
+
 pub fn open_external(url: &str) {
     #[cfg(target_os = "windows")]
-    let _ = std::process::Command::new("cmd").args(["/C", "start", "", url]).spawn();
+    let _ = std::process::Command::new("cmd")
+        .args(["/C", "start", "", url])
+        .spawn();
     #[cfg(target_os = "macos")]
     let _ = std::process::Command::new("open").arg(url).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
     let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn persiste_y_carga_tareas_del_proyecto() {
+        let dir = std::env::temp_dir().join(format!("vela-tasks-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let tasks = vec![
+            TaskPreset {
+                name: "Compilar".into(),
+                cmd: "cargo build".into(),
+            },
+            TaskPreset {
+                name: "Probar".into(),
+                cmd: "cargo test".into(),
+            },
+        ];
+        save_tasks(&dir, &tasks).unwrap();
+        assert!(tasks_path(&dir).exists());
+
+        let loaded = load_tasks(&dir);
+        assert_eq!(loaded.len(), 2);
+        assert_eq!(loaded[1].name, "Probar");
+        assert_eq!(loaded[1].cmd, "cargo test");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

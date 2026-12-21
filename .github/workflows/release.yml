@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   windows:
     name: Windows x86_64
@@ -20,30 +24,25 @@ jobs:
       - name: Compilar release
         run: cargo build --release --locked
 
-      - name: Empaquetar
+      - name: Empaquetar y firmar con SHA-256
         shell: pwsh
         run: |
+          $tag = "${{ github.ref_name }}"
+          $zip = "Vela-$tag-windows-x64.zip"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item target/release/vela-ide.exe dist/Vela.exe
-          Copy-Item LICENSE, NOTICE, README.md dist/
-          Compress-Archive -Path dist/* -DestinationPath "Vela-${{ github.ref_name }}-windows-x64.zip"
+          Copy-Item LICENSE, NOTICE, README.md, CHANGELOG.md dist/
+          Compress-Archive -Path dist/* -DestinationPath $zip -Force
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
+          "$hash  $zip" | Set-Content -Encoding ascii "$zip.sha256"
+          Get-Content "$zip.sha256"
 
       - uses: actions/upload-artifact@v4
         with:
           name: vela-windows-x64
-          path: Vela-*-windows-x64.zip
-
-      - name: Publicar
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: Vela-*-windows-x64.zip
-          body: |
-            Vela ${{ github.ref_name }} — IDE nativo, local-first.
-
-            Requiere Windows 10/11 x64. Sin instalador: descomprime y ejecuta `Vela.exe`.
-
-            Creado por Juan Marcos Bravo Medina (JMarc) · https://linktr.ee/iam_jmarc
+          path: |
+            Vela-*-windows-x64.zip
+            Vela-*-windows-x64.zip.sha256
 
   linux:
     name: Linux x86_64
@@ -61,20 +60,56 @@ jobs:
       - name: Compilar release
         run: cargo build --release --locked
 
-      - name: Empaquetar
+      - name: Empaquetar y firmar con SHA-256
         run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          FILE="Vela-${TAG}-linux-x64.tar.gz"
           mkdir -p dist
           cp target/release/vela-ide dist/vela
-          cp LICENSE NOTICE README.md dist/
-          tar -czf "Vela-${{ github.ref_name }}-linux-x64.tar.gz" -C dist .
+          chmod +x dist/vela
+          cp LICENSE NOTICE README.md CHANGELOG.md dist/
+          tar -czf "$FILE" -C dist .
+          sha256sum "$FILE" > "$FILE.sha256"
+          cat "$FILE.sha256"
 
       - uses: actions/upload-artifact@v4
         with:
           name: vela-linux-x64
-          path: Vela-*-linux-x64.tar.gz
+          path: |
+            Vela-*-linux-x64.tar.gz
+            Vela-*-linux-x64.tar.gz.sha256
 
-      - name: Publicar
-        if: startsWith(github.ref, 'refs/tags/')
+  publish:
+    name: Publicar release
+    needs: [windows, linux]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+
+      - name: Listar archivos a publicar
+        run: ls -lh release
+
+      - name: Crear release de GitHub
         uses: softprops/action-gh-release@v2
         with:
-          files: Vela-*-linux-x64.tar.gz
+          files: release/*
+          fail_on_unmatched_files: true
+          body: |
+            **Vela ${{ github.ref_name }}** — IDE nativo, local-first, escrito en Rust + egui.
+
+            Sin instalador ni webview. Elige tu plataforma y verifica la descarga con el archivo `.sha256` adjunto:
+
+            - **Windows 10/11 x64**: descomprime `Vela-${{ github.ref_name }}-windows-x64.zip` y ejecuta `Vela.exe`.
+            - **Linux x64**: extrae `Vela-${{ github.ref_name }}-linux-x64.tar.gz` y ejecuta `./vela` (requiere GTK 3, X11/Wayland y OpenSSL del sistema).
+
+            Novedades principales:
+            - Depurador visual de Python: puntos de interrupción (`F9`), paso (`F10`), entrar (`F11`), continuar (`F5`), pila de llamadas, variables locales con cambios resaltados, traza clicable y salida del programa.
+            - Navegación de código, diagnósticos de Rust, atajos configurables y tareas editables.
+            - Panel de git con diff completo, commits y estado de rama.
+
+            Creado por Juan Marcos Bravo Medina (JMarc) · https://linktr.ee/iam_jmarc

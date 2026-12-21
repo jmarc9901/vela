@@ -50,6 +50,28 @@ Tres perfiles —**Brisa**, **Marea**, **Tormenta**— más un modo automático 
 animación y limita escaneos e indexación cuando el equipo va justo. Pensado para portátiles
 viejos sin renunciar a la experiencia en equipos potentes.
 
+### Navegación y diagnóstico
+Mientras el LSP completo llega, Vela incluye un núcleo propio que hace visible lo que el editor
+entiende: un índice tolerante del archivo activo (Rust, Python, JavaScript/TypeScript y Go) que
+ignora comentarios, cadenas, palabras clave y BOM. Con él funcionan ir a definición (`F12`, doble
+clic o `Ctrl+clic`), buscar referencias (`Shift+F12`), renombrar con vista previa (`F2`) y
+completar identificadores (`Ctrl+Espacio`). Para Rust, `cargo check` corre en segundo plano y
+sus errores y avisos aparecen como filas clicables que saltan a la línea exacta.
+
+### Depurador visual de Python
+Vela incluye un depurador propio basado en `sys.settrace`, sin DAP ni dependencias externas
+aparte de Python 3. Sobre un archivo `.py`, pulsa `F5` para iniciar: el editor abre el archivo
+activo, resalta la línea actual en la canaleta y marca los puntos de interrupción con un punto
+rojo. Desde el panel **Depurador** puedes continuar (`F5`), avanzar (`F10`), entrar en una
+llamada (`F11`), detener (`Shift+F5`) y alternar puntos de interrupción (`F9` o clic en el
+margen). Cada pausa actualiza la pila de llamadas, las variables locales —marcando con `★` las
+que cambiaron respecto al paso anterior—, una traza clicable con línea, función y resumen de
+variables, y la salida del programa. Los puntos de interrupción se guardan en
+`<proyecto>/.vela/breakpoints.json`.
+
+Límites honestos: por ahora solo depura Python; el programa no debe leer de `stdin` durante la
+sesión y las excepciones pausan en modo paso. Rust sigue cubierto por `cargo check` y la consola.
+
 ### Plugins aislados
 Cada plugin es un **proceso externo** que habla JSON-RPC por stdio. Puede estar escrito en
 Python, Node, Go, Rust o lo que prefieras. Vela le concede permisos explícitos
@@ -58,7 +80,8 @@ Python, Node, Go, Rust o lo que prefieras. Vela le concede permisos explícitos
 
 ### Consola
 Terminal sin PTY: ejecuta comandos reales (`cmd /C`, `sh -c`), transmite stdout/stderr y
-permite presets en `.vela/tasks.json`. Sin ventanas negras parpadeando en Windows.
+permite presets editables en `.vela/tasks.json` desde el propio panel. Sin ventanas negras
+parpadeando en Windows.
 
 ### Notch
 Una vista compacta *always-on-top* con estado de build, rama Git, pruebas y consumo. Útil
@@ -73,15 +96,20 @@ Vela está en desarrollo activo. Esta es la verdad, sin adornos:
 - Árbol de proyecto, búsqueda de texto, pestañas, guardado, sesión persistente.
 - Command palette, ir a línea, paleta de archivos.
 - Constelación del proyecto.
-- Git por CLI: estado, diff, staging, commit.
-- Consola con tareas.
+- Ir a definición, referencias, renombre y completado básico por archivo activo.
+- Diagnósticos de Rust con `cargo check` en el panel de referencias.
+- Depurador visual de Python: puntos de interrupción, pasos, pila, variables con cambios, traza y salida.
+- Atajos configurables en Ajustes → Atajos.
+- Git por CLI: estado, diff, staging, commit e historial reciente.
+- Consola con tareas editables y persistentes en `.vela/tasks.json`.
 - IA local (Ollama) y compatible OpenAI, con streaming y ledger.
 - Plugins por proceso con permisos y confianza TOFU.
 - Temas incluidos y personalizados.
 
 **Todavía no**
-- LSP (autocompletado, diagnósticos, ir a definición).
-- Depuración.
+- LSP completo (resolución de tipos y módulos, autocompletado semántico entre archivos).
+- Diagnósticos para lenguajes distintos de Rust.
+- Depurador nativo para Rust y JavaScript/TypeScript (el depurador visual actual es de Python).
 - Splits de editor y multi-workspace en la misma ventana.
 - Soporte remoto (SSH/WSL).
 - Firma de actualizaciones.
@@ -131,7 +159,21 @@ vela-ide.exe "C:\ruta\al\proyecto"
 | `Ctrl+Shift+M` | Constelación |
 | `Ctrl+Shift+J` | Consola |
 | `Ctrl+Shift+N` | Notch |
+| `Ctrl+Espacio` | Completar identificador |
+| `F12` | Ir a definición |
+| `Shift+F12` | Buscar referencias |
+| `F2` | Renombrar símbolo |
+| `Ctrl+Shift+D` | Ejecutar diagnóstico (`cargo check`) |
+| `F5` | Depurar archivo Python / continuar |
+| `F9` | Alternar punto de interrupción en la línea actual |
+| `F10` | Depurador: siguiente línea |
+| `F11` | Depurador: entrar en la llamada |
+| `Shift+F5` | Depurador: detener sesión |
+| `Ctrl+R` | Refrescar proyecto |
 | `Esc` | Cerrar superposición |
+
+Todos los atajos se pueden cambiar o desactivar en **Ajustes → Atajos**; los valores se guardan
+en `config.json` y nunca requieren editar el código de Vela.
 
 ## Configuración
 
@@ -146,8 +188,12 @@ Vela/
   plugins/*/       plugins globales (manifest.json + tu código)
 ```
 
-La sesión del proyecto se guarda en `<proyecto>/.vela/session.json` y las tareas en
-`<proyecto>/.vela/tasks.json`. Copia `.vela/` y tendrás una sesión portable.
+La sesión del proyecto se guarda en `<proyecto>/.vela/session.json`, las tareas en
+`<proyecto>/.vela/tasks.json` y los puntos de interrupción en
+`<proyecto>/.vela/breakpoints.json`. Copia `.vela/` y tendrás una sesión portable.
+
+El depurador busca `python` / `py -3` en Windows y `python3` / `python` en Unix. Puedes forzar
+un intérprete concreto con la variable de entorno `VELA_PYTHON`.
 
 **Tu clave de API de IA nunca se escribe en disco.** Vive en memoria durante la sesión; puedes
 inyectarla con la variable de entorno `VELA_API_KEY`.
@@ -156,7 +202,9 @@ inyectarla con la variable de entorno `VELA_API_KEY`.
 
 - **Temas** → `themes/*.json` (ver [`docs/CUSTOMIZATION.md`](docs/CUSTOMIZATION.md))
 - **Plugins** → `plugins/*/manifest.json` (ver [`docs/PLUGINS.md`](docs/PLUGINS.md))
-- **Tareas** → `.vela/tasks.json`
+- **Tareas** → `.vela/tasks.json` (o Consola → Editar)
+- **Puntos de interrupción** → `.vela/breakpoints.json` (o `F9` / clic en el margen)
+- **Atajos** → Ajustes → Atajos (`shortcuts` en `config.json`)
 - **Ajustes** → `config.json` o la vista de Ajustes
 
 Nada de esto requiere modificar el código de Vela ni recompilar. Si actualizas Vela, tus

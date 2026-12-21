@@ -59,7 +59,9 @@ impl Workspace {
     }
 
     pub fn start_scan(&mut self, ignored: &[String]) {
-        let Some(root) = self.root.clone() else { return };
+        let Some(root) = self.root.clone() else {
+            return;
+        };
         let (tx, rx) = channel();
         self.scan_rx = Some(rx);
         self.scanning = true;
@@ -71,7 +73,9 @@ impl Workspace {
     }
 
     pub fn poll(&mut self) -> bool {
-        let Some(rx) = &self.scan_rx else { return false };
+        let Some(rx) = &self.scan_rx else {
+            return false;
+        };
         match rx.try_recv() {
             Ok(nodes) => {
                 self.nodes = nodes;
@@ -130,7 +134,10 @@ impl Workspace {
     }
 
     pub fn exists(&self, rel: &str) -> bool {
-        self.root.as_ref().map(|r| r.join(rel).exists()).unwrap_or(false)
+        self.root
+            .as_ref()
+            .map(|r| r.join(rel).exists())
+            .unwrap_or(false)
     }
 
     pub fn read(&self, rel: &str) -> Result<String, String> {
@@ -316,7 +323,11 @@ impl SearchState {
         self.error = None;
         self.results.clear();
 
-        let pattern = if regex_mode { query } else { regex::escape(&query) };
+        let pattern = if regex_mode {
+            query
+        } else {
+            regex::escape(&query)
+        };
         let re = match regex::RegexBuilder::new(&pattern)
             .case_insensitive(!case)
             .build()

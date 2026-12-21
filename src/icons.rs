@@ -76,9 +76,11 @@ pub fn paint_icon(painter: &Painter, icon: Icon, r: Rect, color: Color32) {
             let inner = r.width() * 0.09;
             let mut pts = Vec::new();
             for i in 0..8 {
-                let ang = std::f32::consts::FRAC_PI_2 * (i as f32) / 2.0 + std::f32::consts::FRAC_PI_4 * 0.0;
+                let ang = std::f32::consts::FRAC_PI_2 * (i as f32) / 2.0
+                    + std::f32::consts::FRAC_PI_4 * 0.0;
                 let rad = if i % 2 == 0 { outer } else { inner };
-                let a = i as f32 * std::f32::consts::PI / 4.0 - std::f32::consts::FRAC_PI_2 + ang * 0.0;
+                let a =
+                    i as f32 * std::f32::consts::PI / 4.0 - std::f32::consts::FRAC_PI_2 + ang * 0.0;
                 pts.push(pos2(c.x + rad * a.cos(), c.y + rad * a.sin()));
             }
             painter.add(Shape::convex_polygon(pts, color, Stroke::NONE));
@@ -104,8 +106,14 @@ pub fn paint_icon(painter: &Painter, icon: Icon, r: Rect, color: Color32) {
             painter.circle_stroke(c, r.width() * 0.18, st);
             for i in 0..8 {
                 let a = i as f32 * std::f32::consts::TAU / 8.0;
-                let a1 = pos2(c.x + r.width() * 0.27 * a.cos(), c.y + r.width() * 0.27 * a.sin());
-                let a2 = pos2(c.x + r.width() * 0.37 * a.cos(), c.y + r.width() * 0.37 * a.sin());
+                let a1 = pos2(
+                    c.x + r.width() * 0.27 * a.cos(),
+                    c.y + r.width() * 0.27 * a.sin(),
+                );
+                let a2 = pos2(
+                    c.x + r.width() * 0.37 * a.cos(),
+                    c.y + r.width() * 0.37 * a.sin(),
+                );
                 painter.line_segment([a1, a2], st);
             }
         }
@@ -136,21 +144,38 @@ pub fn paint_icon(painter: &Painter, icon: Icon, r: Rect, color: Color32) {
             let tab = Rect::from_min_max(pt(r, 0.16, 0.26), pt(r, 0.48, 0.38));
             painter.rect_stroke(tab, rr, st);
             if icon == Icon::FolderOpen {
-                painter.line_segment([pt(r, 0.22, 0.50), pt(r, 0.94, 0.50)], Stroke::new(s * 0.8, color.gamma_multiply(0.5)));
+                painter.line_segment(
+                    [pt(r, 0.22, 0.50), pt(r, 0.94, 0.50)],
+                    Stroke::new(s * 0.8, color.gamma_multiply(0.5)),
+                );
             }
         }
         Icon::File => {
             let body = Rect::from_min_max(pt(r, 0.26, 0.14), pt(r, 0.74, 0.86));
             painter.rect_stroke(body, rr, st);
             painter.line_segment([pt(r, 0.56, 0.14), pt(r, 0.74, 0.32)], st);
-            painter.line_segment([pt(r, 0.34, 0.52), pt(r, 0.66, 0.52)], Stroke::new(s * 0.8, color.gamma_multiply(0.5)));
-            painter.line_segment([pt(r, 0.34, 0.66), pt(r, 0.60, 0.66)], Stroke::new(s * 0.8, color.gamma_multiply(0.5)));
+            painter.line_segment(
+                [pt(r, 0.34, 0.52), pt(r, 0.66, 0.52)],
+                Stroke::new(s * 0.8, color.gamma_multiply(0.5)),
+            );
+            painter.line_segment(
+                [pt(r, 0.34, 0.66), pt(r, 0.60, 0.66)],
+                Stroke::new(s * 0.8, color.gamma_multiply(0.5)),
+            );
         }
         Icon::Save => {
             let body = Rect::from_min_max(pt(r, 0.2, 0.2), pt(r, 0.8, 0.8));
             painter.rect_stroke(body, rr, st);
-            painter.rect_filled(Rect::from_min_max(pt(r, 0.36, 0.2), pt(r, 0.64, 0.42)), rr, color.gamma_multiply(0.35));
-            painter.rect_stroke(Rect::from_min_max(pt(r, 0.34, 0.56), pt(r, 0.66, 0.8)), rr, st);
+            painter.rect_filled(
+                Rect::from_min_max(pt(r, 0.36, 0.2), pt(r, 0.64, 0.42)),
+                rr,
+                color.gamma_multiply(0.35),
+            );
+            painter.rect_stroke(
+                Rect::from_min_max(pt(r, 0.34, 0.56), pt(r, 0.66, 0.8)),
+                rr,
+                st,
+            );
         }
         Icon::GitBranch => {
             painter.circle_stroke(pt(r, 0.32, 0.24), r.width() * 0.07, st);
@@ -173,15 +198,37 @@ pub fn paint_icon(painter: &Painter, icon: Icon, r: Rect, color: Color32) {
                 r.center().x + r.width() * 0.30 * 2.2f32.cos(),
                 r.center().y + r.width() * 0.30 * 2.2f32.sin(),
             );
-            painter.line_segment([tip, pos2(tip.x - r.width() * 0.04, tip.y - r.width() * 0.13)], st);
-            painter.line_segment([tip, pos2(tip.x + r.width() * 0.10, tip.y - r.width() * 0.02)], st);
+            painter.line_segment(
+                [
+                    tip,
+                    pos2(tip.x - r.width() * 0.04, tip.y - r.width() * 0.13),
+                ],
+                st,
+            );
+            painter.line_segment(
+                [
+                    tip,
+                    pos2(tip.x + r.width() * 0.10, tip.y - r.width() * 0.02),
+                ],
+                st,
+            );
         }
         Icon::Trash => {
             painter.line_segment([pt(r, 0.24, 0.30), pt(r, 0.76, 0.30)], st);
             painter.line_segment([pt(r, 0.40, 0.20), pt(r, 0.60, 0.20)], st);
-            painter.rect_stroke(Rect::from_min_max(pt(r, 0.30, 0.36), pt(r, 0.70, 0.80)), rr, st);
-            painter.line_segment([pt(r, 0.44, 0.46), pt(r, 0.44, 0.70)], Stroke::new(s * 0.8, color.gamma_multiply(0.6)));
-            painter.line_segment([pt(r, 0.56, 0.46), pt(r, 0.56, 0.70)], Stroke::new(s * 0.8, color.gamma_multiply(0.6)));
+            painter.rect_stroke(
+                Rect::from_min_max(pt(r, 0.30, 0.36), pt(r, 0.70, 0.80)),
+                rr,
+                st,
+            );
+            painter.line_segment(
+                [pt(r, 0.44, 0.46), pt(r, 0.44, 0.70)],
+                Stroke::new(s * 0.8, color.gamma_multiply(0.6)),
+            );
+            painter.line_segment(
+                [pt(r, 0.56, 0.46), pt(r, 0.56, 0.70)],
+                Stroke::new(s * 0.8, color.gamma_multiply(0.6)),
+            );
         }
         Icon::Pencil => {
             painter.line_segment([pt(r, 0.24, 0.76), pt(r, 0.66, 0.34)], st);
@@ -202,7 +249,11 @@ pub fn paint_icon(painter: &Painter, icon: Icon, r: Rect, color: Color32) {
             ));
         }
         Icon::Stop => {
-            painter.rect_filled(Rect::from_min_max(pt(r, 0.32, 0.32), pt(r, 0.68, 0.68)), rr, color);
+            painter.rect_filled(
+                Rect::from_min_max(pt(r, 0.32, 0.32), pt(r, 0.68, 0.68)),
+                rr,
+                color,
+            );
         }
         Icon::Send => {
             painter.line_segment([pt(r, 0.18, 0.50), pt(r, 0.82, 0.24)], st);
@@ -211,8 +262,16 @@ pub fn paint_icon(painter: &Painter, icon: Icon, r: Rect, color: Color32) {
             painter.line_segment([pt(r, 0.46, 0.58), pt(r, 0.82, 0.24)], st);
         }
         Icon::Copy => {
-            painter.rect_stroke(Rect::from_min_max(pt(r, 0.30, 0.30), pt(r, 0.74, 0.80)), rr, st);
-            painter.rect_stroke(Rect::from_min_max(pt(r, 0.22, 0.20), pt(r, 0.62, 0.62)), rr, st);
+            painter.rect_stroke(
+                Rect::from_min_max(pt(r, 0.30, 0.30), pt(r, 0.74, 0.80)),
+                rr,
+                st,
+            );
+            painter.rect_stroke(
+                Rect::from_min_max(pt(r, 0.22, 0.20), pt(r, 0.62, 0.62)),
+                rr,
+                st,
+            );
         }
         Icon::Check => {
             painter.line_segment([pt(r, 0.24, 0.52), pt(r, 0.44, 0.72)], st);
@@ -227,17 +286,35 @@ pub fn paint_icon(painter: &Painter, icon: Icon, r: Rect, color: Color32) {
             painter.line_segment([pt(r, 0.26, 0.5), pt(r, 0.74, 0.5)], st);
         }
         Icon::Square => {
-            painter.rect_stroke(Rect::from_min_max(pt(r, 0.26, 0.26), pt(r, 0.74, 0.74)), rr, st);
+            painter.rect_stroke(
+                Rect::from_min_max(pt(r, 0.26, 0.26), pt(r, 0.74, 0.74)),
+                rr,
+                st,
+            );
         }
         Icon::Bolt => {
             painter.add(Shape::convex_polygon(
-                vec![pt(r, 0.56, 0.12), pt(r, 0.28, 0.54), pt(r, 0.48, 0.54), pt(r, 0.40, 0.88), pt(r, 0.74, 0.42), pt(r, 0.52, 0.42)],
+                vec![
+                    pt(r, 0.56, 0.12),
+                    pt(r, 0.28, 0.54),
+                    pt(r, 0.48, 0.54),
+                    pt(r, 0.40, 0.88),
+                    pt(r, 0.74, 0.42),
+                    pt(r, 0.52, 0.42),
+                ],
                 color,
                 Stroke::NONE,
             ));
         }
         Icon::Shield => {
-            let mut pts = vec![pt(r, 0.5, 0.14), pt(r, 0.80, 0.28), pt(r, 0.76, 0.58), pt(r, 0.5, 0.84), pt(r, 0.24, 0.58), pt(r, 0.20, 0.28)];
+            let mut pts = vec![
+                pt(r, 0.5, 0.14),
+                pt(r, 0.80, 0.28),
+                pt(r, 0.76, 0.58),
+                pt(r, 0.5, 0.84),
+                pt(r, 0.24, 0.58),
+                pt(r, 0.20, 0.28),
+            ];
             pts.push(pt(r, 0.5, 0.14));
             painter.add(Shape::closed_line(pts, st));
             painter.line_segment([pt(r, 0.36, 0.48), pt(r, 0.48, 0.60)], st);
@@ -248,26 +325,52 @@ pub fn paint_icon(painter: &Painter, icon: Icon, r: Rect, color: Color32) {
             let rgt = Rect::from_min_max(pt(r, 0.50, 0.20), pt(r, 0.84, 0.82));
             painter.rect_stroke(l, rr, st);
             painter.rect_stroke(rgt, rr, st);
-            painter.line_segment([pt(r, 0.50, 0.24), pt(r, 0.50, 0.80)], Stroke::new(s * 0.8, color.gamma_multiply(0.5)));
+            painter.line_segment(
+                [pt(r, 0.50, 0.24), pt(r, 0.50, 0.80)],
+                Stroke::new(s * 0.8, color.gamma_multiply(0.5)),
+            );
         }
         Icon::Palette => {
             painter.circle_stroke(pt(r, 0.5, 0.52), r.width() * 0.30, st);
-            for (x, y) in [(0.5, 0.30), (0.68, 0.44), (0.64, 0.66), (0.40, 0.72), (0.32, 0.50)] {
+            for (x, y) in [
+                (0.5, 0.30),
+                (0.68, 0.44),
+                (0.64, 0.66),
+                (0.40, 0.72),
+                (0.32, 0.50),
+            ] {
                 painter.circle_filled(pt(r, x, y), r.width() * 0.045, color);
             }
         }
         Icon::Wand => {
             painter.line_segment([pt(r, 0.24, 0.76), pt(r, 0.68, 0.32)], st);
-            painter.line_segment([pt(r, 0.58, 0.22), pt(r, 0.62, 0.30)], Stroke::new(s * 0.8, color));
-            painter.line_segment([pt(r, 0.74, 0.38), pt(r, 0.78, 0.46)], Stroke::new(s * 0.8, color));
-            painter.line_segment([pt(r, 0.68, 0.58), pt(r, 0.76, 0.58)], Stroke::new(s * 0.8, color));
+            painter.line_segment(
+                [pt(r, 0.58, 0.22), pt(r, 0.62, 0.30)],
+                Stroke::new(s * 0.8, color),
+            );
+            painter.line_segment(
+                [pt(r, 0.74, 0.38), pt(r, 0.78, 0.46)],
+                Stroke::new(s * 0.8, color),
+            );
+            painter.line_segment(
+                [pt(r, 0.68, 0.58), pt(r, 0.76, 0.58)],
+                Stroke::new(s * 0.8, color),
+            );
         }
         Icon::PanelLeft => {
-            painter.rect_stroke(Rect::from_min_max(pt(r, 0.16, 0.22), pt(r, 0.84, 0.78)), rr, st);
+            painter.rect_stroke(
+                Rect::from_min_max(pt(r, 0.16, 0.22), pt(r, 0.84, 0.78)),
+                rr,
+                st,
+            );
             painter.line_segment([pt(r, 0.38, 0.22), pt(r, 0.38, 0.78)], st);
         }
         Icon::Layout => {
-            painter.rect_stroke(Rect::from_min_max(pt(r, 0.16, 0.20), pt(r, 0.84, 0.80)), rr, st);
+            painter.rect_stroke(
+                Rect::from_min_max(pt(r, 0.16, 0.20), pt(r, 0.84, 0.80)),
+                rr,
+                st,
+            );
             painter.line_segment([pt(r, 0.16, 0.38), pt(r, 0.84, 0.38)], st);
             painter.line_segment([pt(r, 0.56, 0.38), pt(r, 0.56, 0.80)], st);
         }

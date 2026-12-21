@@ -100,14 +100,18 @@ impl PluginHost {
         }
         let mut seen = HashSet::new();
         for base in dirs {
-            let Ok(entries) = std::fs::read_dir(&base) else { continue };
+            let Ok(entries) = std::fs::read_dir(&base) else {
+                continue;
+            };
             for entry in entries.flatten() {
                 let dir = entry.path();
                 if !dir.is_dir() {
                     continue;
                 }
                 let manifest_path = dir.join("manifest.json");
-                let Ok(text) = std::fs::read_to_string(&manifest_path) else { continue };
+                let Ok(text) = std::fs::read_to_string(&manifest_path) else {
+                    continue;
+                };
                 match serde_json::from_str::<PluginManifest>(&text) {
                     Ok(m) if !m.id.is_empty() && seen.insert(m.id.clone()) => {
                         self.discovered.push(Discovered {
@@ -136,7 +140,8 @@ impl PluginHost {
                 }
             }
         }
-        self.discovered.sort_by(|a, b| a.manifest.name.cmp(&b.manifest.name));
+        self.discovered
+            .sort_by(|a, b| a.manifest.name.cmp(&b.manifest.name));
     }
 
     pub fn start_trusted(&mut self, settings: &Settings) {
@@ -162,7 +167,9 @@ impl PluginHost {
     }
 
     pub fn spawn(&mut self, idx: usize) {
-        let Some(d) = self.discovered.get(idx) else { return };
+        let Some(d) = self.discovered.get(idx) else {
+            return;
+        };
         if d.error.is_some() {
             return;
         }
@@ -182,8 +189,12 @@ impl PluginHost {
         hide_window(&mut cmd);
         match cmd.spawn() {
             Ok(mut child) => {
-                let Some(stdout) = child.stdout.take() else { return };
-                let Some(mut stdin) = child.stdin.take() else { return };
+                let Some(stdout) = child.stdout.take() else {
+                    return;
+                };
+                let Some(mut stdin) = child.stdin.take() else {
+                    return;
+                };
                 let activate = serde_json::json!({
                     "jsonrpc": "2.0",
                     "id": 1,
@@ -249,8 +260,9 @@ impl PluginHost {
     }
 
     fn denied(run: &mut Running, method: &str, perm: &str) {
-        run.log
-            .push(format!("bloqueado: «{method}» requiere el permiso «{perm}»"));
+        run.log.push(format!(
+            "bloqueado: «{method}» requiere el permiso «{perm}»"
+        ));
         if run.log.len() > 40 {
             run.log.remove(0);
         }
@@ -264,7 +276,10 @@ impl PluginHost {
         let value: serde_json::Value = match serde_json::from_str(trimmed) {
             Ok(v) => v,
             Err(_) => {
-                run.log.push(format!("salida: {}", trimmed.chars().take(160).collect::<String>()));
+                run.log.push(format!(
+                    "salida: {}",
+                    trimmed.chars().take(160).collect::<String>()
+                ));
                 if run.log.len() > 40 {
                     run.log.remove(0);
                 }
@@ -343,10 +358,16 @@ impl PluginHost {
         selection: &str,
         file: Option<&str>,
     ) -> bool {
-        let Some(run) = self.running.get_mut(plugin) else { return false };
-        let Some(c) = run.commands.get(cmd) else { return false };
+        let Some(run) = self.running.get_mut(plugin) else {
+            return false;
+        };
+        let Some(c) = run.commands.get(cmd) else {
+            return false;
+        };
         let perms = &run.manifest.permissions;
-        let can_read = perms.iter().any(|p| p == "editor:read" || p == "workspace:read");
+        let can_read = perms
+            .iter()
+            .any(|p| p == "editor:read" || p == "workspace:read");
         let mut params = serde_json::json!({
             "command": c.id,
             "path": if can_read { path } else { "" },

@@ -34,7 +34,16 @@ fn level_filter() -> log::LevelFilter {
 
 impl log::Log for StderrLogger {
     fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
-        metadata.level() <= level_filter()
+        if metadata.level() > level_filter() {
+            return false;
+        }
+        // wgpu/naga emiten mucho detalle de inicialización (adaptadores,
+        // pipelines) en INFO. Conservamos avisos y errores para diagnosticar
+        // fallos gráficos sin inundar la terminal en desarrollo.
+        if metadata.level() > log::Level::Warn && is_noisy_target(metadata.target()) {
+            return false;
+        }
+        true
     }
 
     fn log(&self, record: &log::Record<'_>) {
@@ -55,6 +64,11 @@ impl log::Log for StderrLogger {
     fn flush(&self) {
         let _ = std::io::stderr().flush();
     }
+}
+
+fn is_noisy_target(target: &str) -> bool {
+    const PREFIXES: &[&str] = &["wgpu_core", "wgpu_hal", "naga", "egui_wgpu"];
+    PREFIXES.iter().any(|p| target.starts_with(p))
 }
 
 static LOGGER: StderrLogger = StderrLogger;

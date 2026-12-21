@@ -24,11 +24,7 @@ pub enum Lang {
 
 impl Lang {
     pub fn from_path(path: &str) -> Lang {
-        let ext = path
-            .rsplit('.')
-            .next()
-            .unwrap_or("")
-            .to_ascii_lowercase();
+        let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
         match ext.as_str() {
             "rs" => Lang::Rust,
             "js" | "mjs" | "cjs" => Lang::JavaScript,
@@ -178,7 +174,11 @@ pub fn highlight(
                 }
                 j += 1;
             }
-            job.append(&text[i..j.min(bytes.len())], 0.0, fmt(font.clone(), colors.str_, false));
+            job.append(
+                &text[i..j.min(bytes.len())],
+                0.0,
+                fmt(font.clone(), colors.str_, false),
+            );
             i = j.min(bytes.len());
             plain_start = i;
             continue;
@@ -234,7 +234,30 @@ pub fn highlight(
             continue;
         }
 
-        if matches!(c, b'(' | b')' | b'{' | b'}' | b'[' | b']' | b';' | b',' | b':' | b'=' | b'<' | b'>' | b'&' | b'|' | b'+' | b'-' | b'*' | b'/' | b'!' | b'?' | b'.' | b'#') {
+        if matches!(
+            c,
+            b'(' | b')'
+                | b'{'
+                | b'}'
+                | b'['
+                | b']'
+                | b';'
+                | b','
+                | b':'
+                | b'='
+                | b'<'
+                | b'>'
+                | b'&'
+                | b'|'
+                | b'+'
+                | b'-'
+                | b'*'
+                | b'/'
+                | b'!'
+                | b'?'
+                | b'.'
+                | b'#'
+        ) {
             flush(text, plain_start, i, &mut job, colors, font.clone());
             job.append(&text[i..i + 1], 0.0, fmt(font.clone(), colors.punct, false));
             i += 1;
@@ -244,7 +267,14 @@ pub fn highlight(
 
         i += char_len(bytes[i]);
     }
-    flush(text, plain_start, bytes.len(), &mut job, colors, font.clone());
+    flush(
+        text,
+        plain_start,
+        bytes.len(),
+        &mut job,
+        colors,
+        font.clone(),
+    );
     job
 }
 
@@ -292,10 +322,10 @@ struct Spec {
 }
 
 const RUST_KW: &[&str] = &[
-    "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum",
-    "extern", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut",
-    "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "type",
-    "unsafe", "use", "where", "while", "yield",
+    "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern",
+    "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref",
+    "return", "self", "Self", "static", "struct", "super", "trait", "type", "unsafe", "use",
+    "where", "while", "yield",
 ];
 const RUST_TYPES: &[&str] = &[
     "bool", "char", "str", "String", "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16",
@@ -303,53 +333,249 @@ const RUST_TYPES: &[&str] = &[
     "HashMap", "BTreeMap", "HashSet", "Some", "None", "Ok", "Err",
 ];
 const JS_KW: &[&str] = &[
-    "async", "await", "break", "case", "catch", "class", "const", "continue", "debugger",
-    "default", "delete", "do", "else", "export", "extends", "finally", "for", "from", "function",
-    "if", "import", "in", "instanceof", "let", "new", "of", "return", "static", "super",
-    "switch", "this", "throw", "try", "typeof", "var", "void", "while", "with", "yield",
+    "async",
+    "await",
+    "break",
+    "case",
+    "catch",
+    "class",
+    "const",
+    "continue",
+    "debugger",
+    "default",
+    "delete",
+    "do",
+    "else",
+    "export",
+    "extends",
+    "finally",
+    "for",
+    "from",
+    "function",
+    "if",
+    "import",
+    "in",
+    "instanceof",
+    "let",
+    "new",
+    "of",
+    "return",
+    "static",
+    "super",
+    "switch",
+    "this",
+    "throw",
+    "try",
+    "typeof",
+    "var",
+    "void",
+    "while",
+    "with",
+    "yield",
 ];
 const JS_TYPES: &[&str] = &[
-    "true", "false", "null", "undefined", "NaN", "Infinity", "Object", "Array", "Promise",
-    "String", "Number", "Boolean", "Map", "Set", "Date", "RegExp", "Error",
+    "true",
+    "false",
+    "null",
+    "undefined",
+    "NaN",
+    "Infinity",
+    "Object",
+    "Array",
+    "Promise",
+    "String",
+    "Number",
+    "Boolean",
+    "Map",
+    "Set",
+    "Date",
+    "RegExp",
+    "Error",
 ];
 const PY_KW: &[&str] = &[
-    "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del",
-    "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is",
-    "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with",
-    "yield", "match", "case",
+    "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif",
+    "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda",
+    "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with", "yield", "match",
+    "case",
 ];
 const PY_TYPES: &[&str] = &[
-    "True", "False", "None", "int", "float", "str", "bool", "list", "dict", "tuple", "set",
-    "bytes", "object", "Exception", "self",
+    "True",
+    "False",
+    "None",
+    "int",
+    "float",
+    "str",
+    "bool",
+    "list",
+    "dict",
+    "tuple",
+    "set",
+    "bytes",
+    "object",
+    "Exception",
+    "self",
 ];
 const C_KW: &[&str] = &[
-    "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else",
-    "enum", "extern", "float", "for", "goto", "if", "inline", "int", "long", "register",
-    "return", "short", "signed", "sizeof", "static", "struct", "switch", "typedef", "union",
-    "unsigned", "void", "volatile", "while", "class", "namespace", "public", "private",
-    "protected", "virtual", "override", "template", "typename", "using", "new", "delete",
-    "nullptr", "constexpr", "auto", "bool", "true", "false",
+    "auto",
+    "break",
+    "case",
+    "char",
+    "const",
+    "continue",
+    "default",
+    "do",
+    "double",
+    "else",
+    "enum",
+    "extern",
+    "float",
+    "for",
+    "goto",
+    "if",
+    "inline",
+    "int",
+    "long",
+    "register",
+    "return",
+    "short",
+    "signed",
+    "sizeof",
+    "static",
+    "struct",
+    "switch",
+    "typedef",
+    "union",
+    "unsigned",
+    "void",
+    "volatile",
+    "while",
+    "class",
+    "namespace",
+    "public",
+    "private",
+    "protected",
+    "virtual",
+    "override",
+    "template",
+    "typename",
+    "using",
+    "new",
+    "delete",
+    "nullptr",
+    "constexpr",
+    "auto",
+    "bool",
+    "true",
+    "false",
 ];
 const CS_KW: &[&str] = &[
-    "abstract", "as", "async", "await", "base", "break", "case", "catch", "class", "const",
-    "continue", "default", "delegate", "do", "else", "enum", "event", "explicit", "extern",
-    "finally", "fixed", "for", "foreach", "get", "if", "implicit", "in", "interface",
-    "internal", "is", "lock", "namespace", "new", "null", "operator", "out", "override",
-    "params", "private", "protected", "public", "readonly", "record", "ref", "return", "sealed",
-    "set", "static", "struct", "switch", "this", "throw", "try", "typeof", "using", "var",
-    "virtual", "void", "while", "yield", "true", "false",
+    "abstract",
+    "as",
+    "async",
+    "await",
+    "base",
+    "break",
+    "case",
+    "catch",
+    "class",
+    "const",
+    "continue",
+    "default",
+    "delegate",
+    "do",
+    "else",
+    "enum",
+    "event",
+    "explicit",
+    "extern",
+    "finally",
+    "fixed",
+    "for",
+    "foreach",
+    "get",
+    "if",
+    "implicit",
+    "in",
+    "interface",
+    "internal",
+    "is",
+    "lock",
+    "namespace",
+    "new",
+    "null",
+    "operator",
+    "out",
+    "override",
+    "params",
+    "private",
+    "protected",
+    "public",
+    "readonly",
+    "record",
+    "ref",
+    "return",
+    "sealed",
+    "set",
+    "static",
+    "struct",
+    "switch",
+    "this",
+    "throw",
+    "try",
+    "typeof",
+    "using",
+    "var",
+    "virtual",
+    "void",
+    "while",
+    "yield",
+    "true",
+    "false",
 ];
 const GO_KW: &[&str] = &[
-    "break", "case", "chan", "const", "continue", "default", "defer", "else", "fallthrough",
-    "for", "func", "go", "goto", "if", "import", "interface", "map", "package", "range",
-    "return", "select", "struct", "switch", "type", "var", "nil", "true", "false",
+    "break",
+    "case",
+    "chan",
+    "const",
+    "continue",
+    "default",
+    "defer",
+    "else",
+    "fallthrough",
+    "for",
+    "func",
+    "go",
+    "goto",
+    "if",
+    "import",
+    "interface",
+    "map",
+    "package",
+    "range",
+    "return",
+    "select",
+    "struct",
+    "switch",
+    "type",
+    "var",
+    "nil",
+    "true",
+    "false",
 ];
 const SHELL_KW: &[&str] = &[
-    "if", "then", "else", "elif", "fi", "for", "while", "do", "done", "case", "esac",
-    "function", "return", "in", "select", "until", "echo", "cd", "export", "set", "local",
+    "if", "then", "else", "elif", "fi", "for", "while", "do", "done", "case", "esac", "function",
+    "return", "in", "select", "until", "echo", "cd", "export", "set", "local",
 ];
 const TOML_KW: &[&str] = &["true", "false"];
-const CSS_KW: &[&str] = &["important", "media", "import", "keyframes", "from", "to", "root"];
+const CSS_KW: &[&str] = &[
+    "important",
+    "media",
+    "import",
+    "keyframes",
+    "from",
+    "to",
+    "root",
+];
 const PLAIN: &[&str] = &[];
 
 fn spec_of(lang: Lang) -> Spec {
@@ -415,7 +641,20 @@ fn spec_of(lang: Lang) -> Spec {
             block_comment: Some(("/*", "*/")),
             quotes: &["\"", "'"],
             keywords: CS_KW,
-            types: &["int", "string", "bool", "double", "float", "decimal", "object", "byte", "long", "Task", "List", "Dictionary"],
+            types: &[
+                "int",
+                "string",
+                "bool",
+                "double",
+                "float",
+                "decimal",
+                "object",
+                "byte",
+                "long",
+                "Task",
+                "List",
+                "Dictionary",
+            ],
             literals: &["true", "false", "null"],
         },
         Lang::Go => Spec {
@@ -423,7 +662,10 @@ fn spec_of(lang: Lang) -> Spec {
             block_comment: Some(("/*", "*/")),
             quotes: &["\"", "`"],
             keywords: GO_KW,
-            types: &["int", "string", "bool", "error", "byte", "rune", "float64", "float32", "int64", "uint", "any"],
+            types: &[
+                "int", "string", "bool", "error", "byte", "rune", "float64", "float32", "int64",
+                "uint", "any",
+            ],
             literals: &["nil", "true", "false"],
         },
         Lang::Shell => Spec {
@@ -446,7 +688,10 @@ fn spec_of(lang: Lang) -> Spec {
             line_comment: "",
             block_comment: Some(("<!--", "-->")),
             quotes: &["\"", "'"],
-            keywords: &["html", "head", "body", "div", "span", "script", "style", "link", "meta", "title", "a", "p", "ul", "li", "button", "input", "form", "img", "svg", "path"],
+            keywords: &[
+                "html", "head", "body", "div", "span", "script", "style", "link", "meta", "title",
+                "a", "p", "ul", "li", "button", "input", "form", "img", "svg", "path",
+            ],
             types: &[],
             literals: &[],
         },

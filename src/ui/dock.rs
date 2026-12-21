@@ -49,7 +49,9 @@ pub fn dock(app: &mut VelaApp, ctx: &Context) {
                                     .show(ui, |ui| {
                                         ui.add(
                                             egui::Label::new(
-                                                RichText::new(&msg.content).size(11.5).color(p.text),
+                                                RichText::new(&msg.content)
+                                                    .size(11.5)
+                                                    .color(p.text),
                                             )
                                             .wrap(),
                                         );
@@ -80,11 +82,7 @@ pub fn dock(app: &mut VelaApp, ctx: &Context) {
                     if app.ai.streaming {
                         ui.horizontal(|ui| {
                             ui.spinner();
-                            ui.label(
-                                RichText::new("pensando…")
-                                    .size(10.5)
-                                    .color(p.accent),
-                            );
+                            ui.label(RichText::new("pensando…").size(10.5).color(p.accent));
                         });
                     }
                 });
@@ -96,9 +94,7 @@ pub fn dock(app: &mut VelaApp, ctx: &Context) {
                     .rounding(egui::Rounding::same(theme::R_MD))
                     .inner_margin(egui::Margin::symmetric(8.0, 6.0))
                     .show(ui, |ui| {
-                        ui.add(
-                            egui::Label::new(RichText::new(err).size(10.5).color(p.red)).wrap(),
-                        );
+                        ui.add(egui::Label::new(RichText::new(err).size(10.5).color(p.red)).wrap());
                     });
                 ui.add_space(4.0);
             }
@@ -116,7 +112,12 @@ fn header(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
-            ui.label(RichText::new("Colaborador").size(13.0).strong().color(p.text));
+            ui.label(
+                RichText::new("Colaborador")
+                    .size(13.0)
+                    .strong()
+                    .color(p.text),
+            );
             let model = if app.settings.ai.model.is_empty() {
                 "sin modelo".to_string()
             } else {
@@ -125,7 +126,11 @@ fn header(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
             ui.label(
                 RichText::new(format!(
                     "{} · {}",
-                    if app.settings.ai.strict_local { "solo local" } else { "nube permitida" },
+                    if app.settings.ai.strict_local {
+                        "solo local"
+                    } else {
+                        "nube permitida"
+                    },
                     model
                 ))
                 .size(9.5)
@@ -206,7 +211,9 @@ fn composer(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
         .show(ui, |ui| {
             let resp = ui.add(
                 TextEdit::multiline(&mut app.ai.input)
-                    .hint_text("Pregunta sobre el código abierto… (Enter envía, Shift+Enter salta línea)")
+                    .hint_text(
+                        "Pregunta sobre el código abierto… (Enter envía, Shift+Enter salta línea)",
+                    )
                     .desired_rows(2)
                     .desired_width(f32::INFINITY)
                     .font(FontId::proportional(11.5)),
@@ -219,12 +226,15 @@ fn composer(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
             ui.horizontal(|ui| {
                 if app.ai.streaming {
                     if w::ghost_button(ui, p, "Detener").clicked() {
-                        app.ai.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                        app.ai
+                            .cancel
+                            .store(true, std::sync::atomic::Ordering::Relaxed);
                         app.ai.streaming = false;
                         app.toast("Generación detenida", ToastKind::Info);
                     }
                 } else {
-                    let send = w::primary_button(ui, p, "Enviar").clicked() || (enter && resp.has_focus());
+                    let send =
+                        w::primary_button(ui, p, "Enviar").clicked() || (enter && resp.has_focus());
                     if send {
                         send_chat(app);
                     }

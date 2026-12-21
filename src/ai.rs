@@ -24,7 +24,10 @@ pub struct Msg {
 
 impl Msg {
     pub fn new(role: Role, content: impl Into<String>) -> Self {
-        Self { role, content: content.into() }
+        Self {
+            role,
+            content: content.into(),
+        }
     }
 }
 
@@ -290,7 +293,10 @@ pub fn stream(
                 "El proveedor no devolvió texto. Revisa el modelo y la configuración.".into(),
             ));
         } else {
-            let _ = tx.send(AiEvent::Done { sent: body_len, received });
+            let _ = tx.send(AiEvent::Done {
+                sent: body_len,
+                received,
+            });
         }
         let _ = (&provider, &kind, &model, local);
         ctx.request_repaint();
@@ -393,16 +399,28 @@ pub fn preview_diff(old: &str, new: &str) -> Vec<DiffLine> {
     }
     let mut out = Vec::new();
     for l in a.iter().take(start) {
-        out.push(DiffLine { kind: DiffKind::Same, text: l.to_string() });
+        out.push(DiffLine {
+            kind: DiffKind::Same,
+            text: l.to_string(),
+        });
     }
     for l in a.iter().take(end_a).skip(start) {
-        out.push(DiffLine { kind: DiffKind::Del, text: l.to_string() });
+        out.push(DiffLine {
+            kind: DiffKind::Del,
+            text: l.to_string(),
+        });
     }
     for l in b.iter().take(end_b).skip(start) {
-        out.push(DiffLine { kind: DiffKind::Add, text: l.to_string() });
+        out.push(DiffLine {
+            kind: DiffKind::Add,
+            text: l.to_string(),
+        });
     }
     for l in a.iter().skip(end_a) {
-        out.push(DiffLine { kind: DiffKind::Same, text: l.to_string() });
+        out.push(DiffLine {
+            kind: DiffKind::Same,
+            text: l.to_string(),
+        });
     }
     out
 }
@@ -415,8 +433,12 @@ pub fn apply_patch_text(original: &str, patch: &str) -> Result<String, String> {
     let mut rest = patch;
     while let Some(start) = rest.find("<<<<<<<") {
         let after = &rest[start..];
-        let Some(mid) = after.find("=======") else { break };
-        let Some(end) = after.find(">>>>>>>") else { break };
+        let Some(mid) = after.find("=======") else {
+            break;
+        };
+        let Some(end) = after.find(">>>>>>>") else {
+            break;
+        };
         if mid >= end {
             break;
         }

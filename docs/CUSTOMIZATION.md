@@ -92,7 +92,13 @@ aplicación cerrada.
     "strict_local": true,
     "system_prompt": "..."
   },
-  "ai_show_ledger": false
+  "ai_show_ledger": false,
+  "shortcuts": {
+    "palette.files": "Ctrl+P",
+    "palette.commands": "Ctrl+Shift+P",
+    "complete": "Ctrl+Space",
+    "goto.definition": "F12"
+  }
 }
 ```
 
@@ -102,6 +108,10 @@ Notas:
 - `ignored`: nombres de carpeta que el árbol y la búsqueda no recorren.
 - `api_key` **no existe en disco**: se omite siempre al guardar. Usa `VELA_API_KEY`.
 - `font_size` se limita a 9–30; anchos fuera de rango vuelven al valor por defecto.
+- `shortcuts`: mapa acción → combinación (`Ctrl+Shift+P`, `Alt+K`, `F12`, `Shift+F12`, `Escape`…).
+  Una cadena vacía desactiva la acción; una tecla sin modificador solo es válida si es de función
+  (`F1`–`F35`), `Escape` o `Tab`. Lo más cómodo es editarlos en **Ajustes → Atajos**, que valida en
+  vivo y permite restaurar los valores de fábrica.
 
 ## 3. Tareas de consola
 
@@ -117,7 +127,9 @@ Notas:
 ]
 ```
 
-Si el archivo no existe, Vela ofrece tres presets de Rust por defecto. Los comandos se
+Si el archivo no existe, Vela lo crea con tres presets de Rust por defecto para que puedas
+versionarlo o editarlo. También puedes añadir, editar, eliminar y guardar tareas desde el propio
+panel **Consola → Editar**: los cambios se escriben en `.vela/tasks.json`. Los comandos se
 ejecutan con `cmd /C` en Windows y `sh -c` en Unix, con el directorio del proyecto como
 directorio de trabajo. La consola transmite la salida en vivo y guarda las últimas 4000
 líneas.
@@ -125,7 +137,24 @@ líneas.
 Consejo: un preset por tarea real del proyecto. Si necesitas condicionales complejos, escribe
 un script y llama al script.
 
-## 4. Sesión portable
+## 4. Puntos de interrupción
+
+`<proyecto>/.vela/breakpoints.json` guarda las líneas marcadas por archivo relativo:
+
+```json
+{
+  "src/app.py": [12, 28, 41],
+  "tools/importar.py": [7]
+}
+```
+
+Lo normal es alternarlos con `F9` en la línea actual o haciendo clic en la canaleta del editor;
+Vela reescribe el archivo al instante y lo recarga al abrir el proyecto. Si editas el JSON con la
+aplicación cerrada, usa líneas 1-based y rutas relativas con `/` (las `\` también se toleran al
+leer). Un archivo sin líneas se puede omitir. Este archivo solo afecta al depurador visual; no
+ejecuta código ni cambia atajos.
+
+## 5. Sesión portable
 
 `<proyecto>/.vela/session.json` guarda el taller: pestañas abiertas, archivo activo, notas.
 
@@ -149,18 +178,19 @@ proyecto, así que la sesión funciona aunque el proyecto esté en otra carpeta.
 Si quieres una sesión para otra persona, escribe `notes` con lo que necesita saber y comparte
 el archivo. Es texto legible, no un binario.
 
-## 5. Plugins
+## 6. Plugins
 
 Ver [`PLUGINS.md`](PLUGINS.md). Van en `%APPDATA%\Vela\plugins\` o
 `<proyecto>/.vela/plugins/`, con manifiesto y permisos explícitos.
 
-## 6. Lo que no se puede personalizar (a propósito)
+## 7. Lo que no se puede personalizar (a propósito)
 
-- Los atajos globales. Se elegirán por investigación de uso, no por preferencia individual,
-  para que la documentación y el soporte sigan siendo válidos. (Previsto en el roadmap.)
 - Los permisos de un plugin desde el plugin. Solo el usuario los concede.
 - El destino del ledger. Siempre local.
 - La atribución del autor. Forma parte de la licencia y de la identidad del proyecto.
+
+Los atajos de teclado **sí** son tuyos: se cambian en Ajustes → Atajos o en la sección `shortcuts`
+de `config.json` sin tocar el código oficial.
 
 ## Flujo recomendado para personalizar
 

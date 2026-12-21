@@ -2,7 +2,7 @@
 
 Vela es una aplicación nativa Rust. No hay navegador embebido, ni JavaScript, ni servidor
 local. El binario abre una ventana con `eframe`/`egui` y dibuja todo con la GPU mediante
-`glow` (OpenGL).
+`wgpu` (DX12 en Windows, con WARP como respaldo; `VELA_RENDERER=glow` fuerza OpenGL).
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -11,8 +11,9 @@ local. El binario abre una ventana con `eframe`/`egui` y dibuja todo con la GPU 
 │ app.rs         estado, acciones, atajos, persistencia     │
 │ ui/            dibujo de paneles, paletas, modales        │
 ├──────────────────────────────────────────────────────────┤
-│ editor, syntax, workspace, git, console, ai,              │
-│ constellation, plugins, perf, notch, theme, settings      │
+│ editor, syntax, symbols, diagnostics, debugger, workspace, │
+│ git, console, ai, constellation, plugins, perf, notch,     │
+│ theme, settings, shortcuts, logging                        │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -53,18 +54,28 @@ tick: perf.update → ws.poll → search.poll → map.poll → poll_ai → plugi
 dibujo: barra superior, rail, panel lateral, dock IA, editor/mapa, barra de estado
 ```
 
-Los atajos se consumen con `ctx.input_mut(|i| i.consume_key(...))`, de modo que un campo de
-texto con foco no dispara comandos globales.
+Los atajos se leen de `settings.shortcuts` y se interpretan con `shortcuts::parse`; se consume
+primero la combinación con más modificadores (`Ctrl+Shift+P` antes que `Ctrl+P`, `Shift+F12`
+antes que `F12`) con `ctx.input_mut(|i| i.consume_key(...))`, de modo que un campo de texto con
+foco no dispara comandos globales.
 
 ### `ui/`
 - `mod.rs`: barra superior, rail lateral, pestañas, migas de pan, bienvenida, mapa, paletas,
   modales (commit, plugin, renombrar, borrar, about), toasts y barra de estado.
-- `sidebar.rs`: explorador, búsqueda, sesión portable, plugins y consola.
+- `ui/sidebar.rs`: explorador, búsqueda, sesión portable, plugins, consola, referencias y
+  depurador visual.
 - `dock.rs`: chat de IA y libro de privacidad.
 - `settings.rs`: vista de ajustes por secciones.
 
 La UI no muta el modelo directamente: emite `Action`, y `app.rs` las aplica. Esto mantiene un
 único punto donde ocurren los cambios y hace triviales el undo y el autoguardado.
+
+### `shortcuts.rs`
+Tabla única de acciones, etiquetas y combinaciones por defecto. `parse()` convierte texto como
+`Ctrl+Shift+P`, `Alt+K`, `F12` o `Escape` en `egui::Modifiers` + `egui::Key`, rechaza teclas de
+escritura sin modificador y permite desactivar una acción con cadena vacía. La vista de Ajustes
+usa la misma tabla para editar y validar, y `Settings::load` añade las acciones nuevas sin
+sobrescribir las que el usuario ya cambió.
 
 ### `editor.rs`
 Editor de texto propio sobre `egui::TextEdit` en modo multilínea, con capa adicional para
@@ -83,16 +94,47 @@ Escaneo del árbol con `walkdir`, ignorando `.git`, `node_modules`, `target`, `d
 Búsqueda de texto en hilo aparte con tope de resultados según el perfil. Devuelve rutas
 relativas normalizadas para que la sesión sea portable entre sistemas.
 
+### `symbols.rs`
+Índice tolerante del archivo activo. Recorre bytes/UTF-8 reconociendo palabras y palabras clave
+de Rust, Python, JS/TS y Go, y descarta comentarios, cadenas, BOM y palabras reservadas. Expone
+definiciones, ocurrencias y `word_at(offset)` para ir a definición, buscar referencias, renombrar
+y completar. No es un compilador ni un LSP; si el archivo es enorme o supera 1 MB se desactiva
+para no gastar presupuesto.
+
+### `diagnostics.rs`
+Lanza `cargo check --message-format=short --quiet` en un hilo aparte y parsea los diagnósticos a
+filas con severidad, archivo, línea, columna y mensaje. La UI los muestra en el panel Referencias
+y permite saltar a la ubicación; se cancela o reinicia si cambia el proyecto.
+
+### `debugger.rs`
+Depurador visual de Python sin DAP ni bibliotecas externas. Lanza `python -u -X utf8 -c <trazador>`
+con el archivo objetivo y un entorno con la raíz del proyecto y los puntos de interrupción
+(`VELA_DEBUG_BP`). El trazador embebido usa `sys.settrace` y `runpy.run_path`, filtra archivos
+fuera del proyecto, y en cada pausa emite una instantánea JSON (motivo, archivo relativo, línea,
+función, locales serializados de forma segura y pila) por el descriptor original de `stdout`.
+Antes redirige `stdout` a `stderr` y reemplaza `sys.stdin` por `/dev/null`, de modo que la salida
+del programa y el protocolo nunca se mezclan y el programa no consume comandos del depurador.
+
+El hilo lector de `stdout` envía instantáneas por canal; otro lee `stderr` como salida del
+programa. `DebuggerState::poll()` drena eventos, calcula qué variables cambiaron respecto a la
+instantánea anterior, arma una traza acotada y detecta el fin del proceso. Continuar, siguiente
+línea, entrar y detener se escriben por `stdin` del proceso hijo; los cambios de puntos de
+interrupción en pausa se envían como comando `bps`. El proceso se oculta con `creation_flags` en
+Windows y se mata al cambiar de proyecto o cerrar la aplicación. Los puntos se persisten en
+`.vela/breakpoints.json`. La UI integra el marcado en la canaleta del editor y un panel con
+controles, pila, variables, traza y salida.
+
 ### `git.rs`
-Integración por CLI: `git status --porcelain=v1`, `git diff`, `git add`, `git commit`,
-`git branch --show-current`. Se ejecuta sin ventana de consola en Windows. Si git no está
-instalado, la interfaz lo indica y desactiva las acciones en vez de fallar.
+Integración por CLI: `git status --porcelain=v1 -b -uall`, `git diff`, `git add`, `git commit`,
+`git log`, `git branch --show-current`. El diff completo añade los archivos sin seguimiento
+enumerados por git. Se ejecuta sin ventana de consola en Windows. Si git no está instalado, la
+interfaz lo indica y desactiva las acciones en vez de fallar.
 
 ### `console.rs`
 Ejecuta un comando en un proceso hijo y lee stdout/stderr línea a línea en un hilo, enviando
 eventos por canal. No hay PTY: es deliberado, porque un PTY multiplataforma añade dependencia
 nativa y fragilidad. Los presets de `.vela/tasks.json` permiten lanzar tareas de build con un
-clic.
+clic y se editan desde el panel Consola, que persiste el JSON.
 
 ### `ai.rs`
 Cliente HTTP con `ureq` y `native-tls`. Construye la petición según el proveedor:
@@ -162,7 +204,8 @@ tiempo. `ensure_dirs()` crea la carpeta de configuración al arrancar.
 | `%APPDATA%\Vela\ledger.jsonl` | Llamadas de IA | Tras cada llamada |
 | `%APPDATA%\Vela\themes\*.json` | Temas del usuario | Solo lectura |
 | `<ws>/.vela/session.json` | Pestañas, archivo activo, vista | Tras cambios |
-| `<ws>/.vela/tasks.json` | Presets de consola | Solo lectura |
+| `<ws>/.vela/tasks.json` | Presets de consola | Al editar tareas |
+| `<ws>/.vela/breakpoints.json` | Líneas de interrupción por archivo | Al alternar con `F9` o clic en el margen |
 
 La configuración se escribe con *write-then-rename* (temporal + `rename`) para evitar
 archivos truncados si el proceso muere a mitad. La sesión y el ledger se escriben

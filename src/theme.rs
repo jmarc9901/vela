@@ -200,7 +200,12 @@ pub fn parse_color(s: &str) -> Option<Color32> {
     let byte = |i: usize| u8::from_str_radix(h.get(i..i + 2)?, 16).ok();
     match h.len() {
         6 => Some(Color32::from_rgb(byte(0)?, byte(2)?, byte(4)?)),
-        8 => Some(Color32::from_rgba_unmultiplied(byte(0)?, byte(2)?, byte(4)?, byte(6)?)),
+        8 => Some(Color32::from_rgba_unmultiplied(
+            byte(0)?,
+            byte(2)?,
+            byte(4)?,
+            byte(6)?,
+        )),
         _ => None,
     }
 }
@@ -227,13 +232,17 @@ pub fn install_fonts(ctx: &Context) {
     ]);
 
     if let Some(bytes) = proportional {
-        fonts.font_data.insert("vela-ui".into(), FontData::from_owned(bytes));
+        fonts
+            .font_data
+            .insert("vela-ui".into(), FontData::from_owned(bytes));
         if let Some(f) = fonts.families.get_mut(&FontFamily::Proportional) {
             f.insert(0, "vela-ui".into());
         }
     }
     if let Some(bytes) = mono {
-        fonts.font_data.insert("vela-mono".into(), FontData::from_owned(bytes));
+        fonts
+            .font_data
+            .insert("vela-mono".into(), FontData::from_owned(bytes));
         if let Some(f) = fonts.families.get_mut(&FontFamily::Monospace) {
             f.insert(0, "vela-mono".into());
         }
@@ -254,7 +263,11 @@ fn first_existing(paths: &[&str]) -> Option<Vec<u8>> {
 
 pub fn apply(ctx: &Context, p: &Palette, font_size: f32) {
     let mut style = Style::default();
-    let mut v = if p.dark { Visuals::dark() } else { Visuals::light() };
+    let mut v = if p.dark {
+        Visuals::dark()
+    } else {
+        Visuals::light()
+    };
 
     v.override_text_color = Some(p.text);
     v.panel_fill = p.bg_panel;
@@ -327,11 +340,21 @@ pub fn apply(ctx: &Context, p: &Palette, font_size: f32) {
     style.spacing.scroll.bar_inner_margin = 3.0;
     style.spacing.scroll.bar_outer_margin = 4.0;
 
-    style.text_styles.insert(TextStyle::Heading, FontId::proportional(17.0));
-    style.text_styles.insert(TextStyle::Body, FontId::proportional(12.5));
-    style.text_styles.insert(TextStyle::Button, FontId::proportional(12.5));
-    style.text_styles.insert(TextStyle::Small, FontId::proportional(11.0));
-    style.text_styles.insert(TextStyle::Monospace, FontId::monospace(font_size));
+    style
+        .text_styles
+        .insert(TextStyle::Heading, FontId::proportional(17.0));
+    style
+        .text_styles
+        .insert(TextStyle::Body, FontId::proportional(12.5));
+    style
+        .text_styles
+        .insert(TextStyle::Button, FontId::proportional(12.5));
+    style
+        .text_styles
+        .insert(TextStyle::Small, FontId::proportional(11.0));
+    style
+        .text_styles
+        .insert(TextStyle::Monospace, FontId::monospace(font_size));
     style.text_styles.insert(
         TextStyle::Name("mono_small".into()),
         FontId::monospace((font_size - 1.0).max(9.0)),
@@ -369,10 +392,22 @@ pub struct ThemeFile {
 }
 
 pub fn palette_from_file(file: &ThemeFile) -> Palette {
-    let base = if file.base.is_empty() { "marea" } else { file.base.as_str() };
+    let base = if file.base.is_empty() {
+        "marea"
+    } else {
+        file.base.as_str()
+    };
     let mut p = Palette::by_name(base).with_overrides(&file.colors);
-    let name_src = if file.name.is_empty() { "personalizado".to_string() } else { file.name.clone() };
-    let label_src = if file.label.is_empty() { name_src.clone() } else { file.label.clone() };
+    let name_src = if file.name.is_empty() {
+        "personalizado".to_string()
+    } else {
+        file.name.clone()
+    };
+    let label_src = if file.label.is_empty() {
+        name_src.clone()
+    } else {
+        file.label.clone()
+    };
     let name: &'static str = Box::leak(name_src.into_boxed_str());
     let label: &'static str = Box::leak(label_src.into_boxed_str());
     p.name = name;
@@ -385,7 +420,9 @@ pub fn palette_from_file(file: &ThemeFile) -> Palette {
 pub fn load_user_palettes() -> Vec<Palette> {
     let dir = crate::settings::themes_dir();
     let mut out = Vec::new();
-    let Ok(entries) = std::fs::read_dir(dir) else { return out };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return out;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.extension().map(|e| e != "json").unwrap_or(true) {
@@ -402,4 +439,3 @@ pub fn load_user_palettes() -> Vec<Palette> {
     out.sort_by(|a, b| a.label.cmp(b.label));
     out
 }
-

@@ -60,6 +60,23 @@ impl Tab {
     }
 }
 
+/// Índice de byte del carácter número `char_idx` (egui usa índices de carácter).
+pub fn byte_of_char(text: &str, char_idx: usize) -> usize {
+    text.char_indices()
+        .nth(char_idx)
+        .map(|(i, _)| i)
+        .unwrap_or(text.len())
+}
+
+/// Número de caracteres que hay antes del byte `byte_idx`.
+pub fn char_of_byte(text: &str, byte_idx: usize) -> usize {
+    let mut b = byte_idx.min(text.len());
+    while b > 0 && !text.is_char_boundary(b) {
+        b -= 1;
+    }
+    text[..b].chars().count()
+}
+
 pub fn line_col(text: &str, offset: usize) -> (usize, usize) {
     let off = offset.min(text.len());
     let mut line = 1usize;
@@ -154,6 +171,10 @@ pub struct EditorOut {
     pub col: usize,
     pub selected_chars: usize,
     pub changed: bool,
+    /// Doble clic o Ctrl+clic sobre un identificador.
+    pub goto_request: bool,
+    /// Línea cuyo punto de interrupción se pidió alternar desde la canaleta.
+    pub toggle_breakpoint: Option<usize>,
 }
 
 pub fn show(
@@ -163,6 +184,8 @@ pub fn show(
     settings: &Settings,
     st: &mut EditorState,
     budget: usize,
+    breakpoints: &[usize],
+    debug_line: Option<usize>,
 ) -> EditorOut {
     // Paleta de sintaxis y tamaño de fuente
     let colors = SyntaxColors::from(p);
@@ -181,7 +204,9 @@ pub fn show(
 
     if let Some(off) = st.pending_goto.take() {
         let mut ts = egui::text_edit::TextEditState::load(ui.ctx(), id).unwrap_or_default();
-        let cr = egui::text_selection::CCursorRange::one(egui::text::CCursor::new(off));
+        // `off` es un desplazamiento en bytes; egui usa índices de carácter.
+        let ci = char_of_byte(&tab.buffer, off);
+        let cr = egui::text_selection::CCursorRange::one(egui::text::CCursor::new(ci));
         ts.cursor.set_char_range(Some(cr));
         ts.store(ui.ctx(), id);
         ui.memory_mut(|m| m.request_focus(id));
@@ -195,7 +220,11 @@ pub fn show(
 
     let lang = if plain { Lang::Plain } else { tab.lang };
     let mut layouter = |ui: &Ui, text: &str, wrap_width_arg: f32| {
-        let width = if settings.wrap { wrap_width_arg } else { f32::INFINITY };
+        let width = if settings.wrap {
+            wrap_width_arg
+        } else {
+            f32::INFINITY
+        };
         let job = syntax::highlight(text, lang, &colors, font_size, width);
         ui.fonts(|f| f.layout_job(job))
     };
@@ -206,7 +235,9 @@ pub fn show(
             .id_salt(("vela-scroll", tab.id))
             .auto_shrink([false, false]);
         if let Some(y) = st.pending_scroll_y.take() {
-            sa = sa.vertical_scroll_offset(y).horizontal_scroll_offset(st.scroll_x);
+            sa = sa
+                .vertical_scroll_offset(y)
+                .horizontal_scroll_offset(st.scroll_x);
         }
         sa
     };
@@ -230,7 +261,7 @@ pub fn show(
                 .layouter(&mut layouter);
             let out = te.show(ui);
             if let Some(range) = out.cursor_range {
-                out_cursor = Some(range.primary.ccursor.index);
+                out_cursor = Some(byte_of_char(&tab.buffer, range.primary.ccursor.index));
             }
             out
         });
@@ -243,38 +274,63 @@ pub fn show(
         st.scroll_x = scroll.state.offset.x;
 
         let changed = scroll.inner.response.changed();
+        let goto_request = scroll.inner.response.double_clicked()
+            || (scroll.inner.response.clicked() && ui.input(|i| i.modifiers.command));
         let sel = scroll
             .inner
             .cursor_range
             .map(|r| {
-                let a = r.primary.ccursor.index.min(r.secondary.ccursor.index);
-                let b = r.primary.ccursor.index.max(r.secondary.ccursor.index);
-                tab.buffer
-                    .get(a..b)
-                    .map(|s| s.chars().count())
-                    .unwrap_or(0)
+                let ca = r.primary.ccursor.index.min(r.secondary.ccursor.index);
+                let cb = r.primary.ccursor.index.max(r.secondary.ccursor.index);
+                let a = byte_of_char(&tab.buffer, ca);
+                let b = byte_of_char(&tab.buffer, cb);
+                tab.buffer.get(a..b).map(|s| s.chars().count()).unwrap_or(0)
             })
             .unwrap_or(0);
         let sel_text = scroll
             .inner
             .cursor_range
             .and_then(|r| {
-                let a = r.primary.ccursor.index.min(r.secondary.ccursor.index);
-                let b = r.primary.ccursor.index.max(r.secondary.ccursor.index);
+                let ca = r.primary.ccursor.index.min(r.secondary.ccursor.index);
+                let cb = r.primary.ccursor.index.max(r.secondary.ccursor.index);
+                let a = byte_of_char(&tab.buffer, ca);
+                let b = byte_of_char(&tab.buffer, cb);
                 tab.buffer.get(a..b).map(|s| s.to_string())
             })
             .unwrap_or_default();
 
-        (scroll.state.offset, changed, sel, sel_text)
+        (scroll.state.offset, changed, sel, sel_text, goto_request)
     });
 
-    let (offset, changed, selected_chars, sel_text) = inner.inner;
-    st.selection = sel_text;
+    let (offset, changed, selected_chars, sel_text, goto_request) = inner.inner;
+    // Al abrir la paleta o mover el foco a otro panel, TextEdit pierde el foco
+    // y cursor_range pasa a None. Conservamos la última selección real para que
+    // los plugins y la IA sigan recibiendo el texto que el usuario seleccionó.
+    if st.selection.is_empty() || ui.memory(|m| m.focused() == Some(id)) {
+        st.selection = sel_text;
+    }
     if changed {
         tab.touch();
     }
 
     // Canaleta: números de línea pintados con el mismo desplazamiento vertical.
+    let line_count = tab.buffer.lines().count().max(1) + usize::from(tab.buffer.ends_with('\n'));
+    let gutter_resp = ui
+        .interact(
+            gutter_rect,
+            Id::new(("vela-gutter", tab.id)),
+            Sense::click(),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    let mut toggle_breakpoint: Option<usize> = None;
+    if gutter_resp.clicked() {
+        if let Some(pos) = gutter_resp.interact_pointer_pos() {
+            let idx = ((pos.y - gutter_rect.top() - 6.0 + offset.y) / row_h).floor();
+            if idx >= 0.0 && (idx as usize) < line_count {
+                toggle_breakpoint = Some(idx as usize + 1);
+            }
+        }
+    }
     let painter = ui.painter_at(gutter_rect);
     painter.rect_filled(gutter_rect, Rounding::ZERO, p.editor_bg);
     painter.line_segment(
@@ -285,7 +341,6 @@ pub fn show(
         Stroke::new(1.0, p.line_soft),
     );
 
-    let line_count = tab.buffer.lines().count().max(1) + usize::from(tab.buffer.ends_with('\n'));
     let first = ((offset.y - 6.0) / row_h).floor().max(0.0) as usize;
     let visible = (gutter_rect.height() / row_h).ceil() as usize + 2;
     let (caret_line, _) = line_col(&tab.buffer, tab.cursor);
@@ -296,8 +351,27 @@ pub fn show(
         if y < gutter_rect.top() - row_h || y > gutter_rect.bottom() {
             continue;
         }
-        let is_current = i + 1 == caret_line;
-        if is_current {
+        let line_no = i + 1;
+        let is_current = line_no == caret_line;
+        let is_debug = debug_line == Some(line_no);
+        let is_breakpoint = breakpoints.binary_search(&line_no).is_ok();
+        if is_debug {
+            painter.rect_filled(
+                egui::Rect::from_min_size(
+                    egui::pos2(gutter_rect.left(), y),
+                    Vec2::new(gutter_w - 1.0, row_h),
+                ),
+                Rounding::ZERO,
+                p.accent_soft,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(gutter_rect.left(), y + 2.0),
+                    egui::pos2(gutter_rect.left(), y + row_h - 2.0),
+                ],
+                Stroke::new(2.5, p.accent),
+            );
+        } else if is_current {
             painter.rect_filled(
                 egui::Rect::from_min_size(
                     egui::pos2(gutter_rect.left(), y),
@@ -314,12 +388,29 @@ pub fn show(
                 Stroke::new(2.0, p.accent),
             );
         }
+        if is_breakpoint || is_debug {
+            let center = egui::pos2(gutter_rect.left() + 9.0, y + row_h * 0.5);
+            if is_breakpoint {
+                painter.circle_filled(center, 3.6, p.red);
+                if is_debug {
+                    painter.circle_stroke(center, 5.4, Stroke::new(1.2, p.accent));
+                }
+            } else {
+                painter.circle_stroke(center, 3.6, Stroke::new(1.5, p.accent));
+            }
+        }
         painter.text(
             egui::pos2(gutter_rect.right() - 10.0, y + row_h * 0.5),
             Align2::RIGHT_CENTER,
-            format!("{}", i + 1),
+            format!("{}", line_no),
             num_font.clone(),
-            if is_current { p.text } else { p.gutter },
+            if is_debug {
+                p.accent
+            } else if is_current {
+                p.text
+            } else {
+                p.gutter
+            },
         );
     }
 
@@ -335,7 +426,11 @@ pub fn show(
     if st.find_open {
         let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
         if enter {
-            let dir = if ui.input(|i| i.modifiers.shift) { -1 } else { 1 };
+            let dir = if ui.input(|i| i.modifiers.shift) {
+                -1
+            } else {
+                1
+            };
             st.step(dir, &tab.buffer);
         }
     }
@@ -347,6 +442,8 @@ pub fn show(
         col,
         selected_chars,
         changed,
+        goto_request,
+        toggle_breakpoint,
     }
 }
 
@@ -382,13 +479,31 @@ fn find_bar(ui: &mut Ui, p: &Palette, st: &mut EditorState, tab: &mut Tab) {
                     format!("{}/{}", st.match_idx + 1, st.matches.len())
                 };
                 ui.label(RichText::new(count).size(10.0).color(p.text_faint));
-                if ui.add(egui::Button::new(RichText::new("↑").size(11.0)).min_size(Vec2::new(22.0, 20.0))).clicked() {
+                if ui
+                    .add(
+                        egui::Button::new(RichText::new("↑").size(11.0))
+                            .min_size(Vec2::new(22.0, 20.0)),
+                    )
+                    .clicked()
+                {
                     st.step(-1, &tab.buffer);
                 }
-                if ui.add(egui::Button::new(RichText::new("↓").size(11.0)).min_size(Vec2::new(22.0, 20.0))).clicked() {
+                if ui
+                    .add(
+                        egui::Button::new(RichText::new("↓").size(11.0))
+                            .min_size(Vec2::new(22.0, 20.0)),
+                    )
+                    .clicked()
+                {
                     st.step(1, &tab.buffer);
                 }
-                if ui.add(egui::Button::new(RichText::new("Aa").size(10.0).color(p.text_muted)).min_size(Vec2::new(24.0, 20.0))).clicked() {
+                if ui
+                    .add(
+                        egui::Button::new(RichText::new("Aa").size(10.0).color(p.text_muted))
+                            .min_size(Vec2::new(24.0, 20.0)),
+                    )
+                    .clicked()
+                {
                     st.show_replace = !st.show_replace;
                 }
                 if st.show_replace {
@@ -399,7 +514,10 @@ fn find_bar(ui: &mut Ui, p: &Palette, st: &mut EditorState, tab: &mut Tab) {
                             .font(FontId::proportional(12.0)),
                     );
                     let _ = r;
-                    if ui.add(egui::Button::new(RichText::new("Reemplazar").size(10.5))).clicked() {
+                    if ui
+                        .add(egui::Button::new(RichText::new("Reemplazar").size(10.5)))
+                        .clicked()
+                    {
                         if let Some(m) = st.matches.get(st.match_idx).copied() {
                             let end = m + st.find.len();
                             if end <= tab.buffer.len() {
@@ -410,14 +528,24 @@ fn find_bar(ui: &mut Ui, p: &Palette, st: &mut EditorState, tab: &mut Tab) {
                             }
                         }
                     }
-                    if ui.add(egui::Button::new(RichText::new("Todo").size(10.5))).clicked() {
+                    if ui
+                        .add(egui::Button::new(RichText::new("Todo").size(10.5)))
+                        .clicked()
+                    {
                         tab.buffer = tab.buffer.replace(&st.find, &st.replace);
                         tab.touch();
                         st.recompute(&tab.buffer);
                     }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(egui::Button::new(RichText::new("×").size(13.0).color(p.text_muted)).fill(Color32::TRANSPARENT).stroke(Stroke::NONE)).clicked() {
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new("×").size(13.0).color(p.text_muted))
+                                .fill(Color32::TRANSPARENT)
+                                .stroke(Stroke::NONE),
+                        )
+                        .clicked()
+                    {
                         st.find_open = false;
                     }
                 });
@@ -439,11 +567,11 @@ pub fn breadcrumb(ui: &mut Ui, p: &Palette, rel: &str, lang: Lang) {
                 ui.label(RichText::new("/").size(10.5).color(p.text_faint));
             }
             let last = i + 1 == parts.len();
-            ui.label(
-                RichText::new(*part)
-                    .size(11.5)
-                    .color(if last { p.text_muted } else { p.text_faint }),
-            );
+            ui.label(RichText::new(*part).size(11.5).color(if last {
+                p.text_muted
+            } else {
+                p.text_faint
+            }));
         }
         ui.add_space(6.0);
         ui.label(RichText::new(lang.label()).size(9.5).color(p.text_faint));
@@ -453,14 +581,16 @@ pub fn breadcrumb(ui: &mut Ui, p: &Palette, rel: &str, lang: Lang) {
 pub fn empty_editor(ui: &mut Ui, p: &Palette) {
     ui.vertical_centered(|ui| {
         ui.add_space(80.0);
-        ui.add(Label::new(RichText::new("Sin archivo abierto").size(13.0).color(p.text_faint)));
+        ui.add(Label::new(
+            RichText::new("Sin archivo abierto")
+                .size(13.0)
+                .color(p.text_faint),
+        ));
         ui.add_space(4.0);
-        ui.add(
-            Label::new(
-                RichText::new("Abre un archivo del explorador o usa Ctrl+P")
-                    .size(11.0)
-                    .color(p.text_faint),
-            ),
-        );
+        ui.add(Label::new(
+            RichText::new("Abre un archivo del explorador o usa Ctrl+P")
+                .size(11.0)
+                .color(p.text_faint),
+        ));
     });
 }

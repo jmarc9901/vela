@@ -113,7 +113,11 @@ struct Candidate {
     mtime: u64,
 }
 
-fn build(root: &Path, ignored: &[String], max_nodes: usize) -> (Vec<GraphNode>, Vec<GraphEdge>, usize) {
+fn build(
+    root: &Path,
+    ignored: &[String],
+    max_nodes: usize,
+) -> (Vec<GraphNode>, Vec<GraphEdge>, usize) {
     let ign = ignored.to_vec();
     let mut files: Vec<Candidate> = Vec::new();
     let mut scanned = 0usize;
@@ -182,12 +186,7 @@ fn build(root: &Path, ignored: &[String], max_nodes: usize) -> (Vec<GraphNode>, 
         .map(|f| {
             let age_days = (now.saturating_sub(f.mtime)) as f32 / 86_400.0;
             let heat = (1.0 - (age_days / 60.0).min(1.0)).clamp(0.05, 1.0);
-            let ext = f
-                .rel
-                .rsplit('.')
-                .next()
-                .unwrap_or("")
-                .to_lowercase();
+            let ext = f.rel.rsplit('.').next().unwrap_or("").to_lowercase();
             GraphNode {
                 rel: f.rel.clone(),
                 x: 0.0,
@@ -204,7 +203,11 @@ fn build(root: &Path, ignored: &[String], max_nodes: usize) -> (Vec<GraphNode>, 
     let mut folder_angle: HashMap<String, f32> = HashMap::new();
     let mut folder_count = 0usize;
     for n in &mut nodes {
-        let folder = n.rel.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default();
+        let folder = n
+            .rel
+            .rsplit_once('/')
+            .map(|(d, _)| d.to_string())
+            .unwrap_or_default();
         let angle = *folder_angle.entry(folder).or_insert_with(|| {
             let a = folder_count as f32 * 2.399_963;
             folder_count += 1;
@@ -219,7 +222,9 @@ fn build(root: &Path, ignored: &[String], max_nodes: usize) -> (Vec<GraphNode>, 
     let mut edges = Vec::new();
     let mut seen: HashSet<(usize, usize)> = HashSet::new();
     for (i, f) in files.iter().enumerate() {
-        let Ok(bytes) = std::fs::read(&f.path) else { continue };
+        let Ok(bytes) = std::fs::read(&f.path) else {
+            continue;
+        };
         if bytes.len() > 250_000 || bytes[..bytes.len().min(2048)].contains(&0u8) {
             continue;
         }
@@ -296,7 +301,8 @@ fn imports(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let re_js = regex::Regex::new(r#"(?:from\s+|require\(\s*|import\s+)["']([^"']+)["']"#).ok();
     let re_mod = regex::Regex::new(r"(?m)^\s*(?:pub\s+)?mod\s+([a-zA-Z0-9_]+)\s*;").ok();
-    let re_use = regex::Regex::new(r"(?:use|extern\s+crate)\s+(?:crate|super|self)::([a-zA-Z0-9_:]+)").ok();
+    let re_use =
+        regex::Regex::new(r"(?:use|extern\s+crate)\s+(?:crate|super|self)::([a-zA-Z0-9_:]+)").ok();
     if let Some(re) = re_js {
         for c in re.captures_iter(text) {
             if let Some(m) = c.get(1) {
@@ -322,7 +328,10 @@ fn imports(text: &str) -> Vec<String> {
 }
 
 fn resolve_import(from: &str, spec: &str, index: &HashMap<String, usize>) -> Option<usize> {
-    let mut dir = from.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default();
+    let mut dir = from
+        .rsplit_once('/')
+        .map(|(d, _)| d.to_string())
+        .unwrap_or_default();
     let mut target = spec.to_string();
 
     if let Some(rest) = target.strip_prefix("self:") {
@@ -355,14 +364,31 @@ fn resolve_import(from: &str, spec: &str, index: &HashMap<String, usize>) -> Opt
         target = target.split('?').next().unwrap_or(&target).to_string();
         while target.starts_with("../") {
             target = target[3..].to_string();
-            dir = dir.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default();
+            dir = dir
+                .rsplit_once('/')
+                .map(|(d, _)| d.to_string())
+                .unwrap_or_default();
         }
         let joined = if dir.is_empty() {
             target.trim_start_matches("./").to_string()
         } else {
             format!("{}/{}", dir, target.trim_start_matches("./"))
         };
-        let exts = ["", ".rs", ".ts", ".tsx", ".js", ".jsx", ".py", ".vue", ".svelte", "/mod.rs", "/index.ts", "/index.js", "/index.tsx"];
+        let exts = [
+            "",
+            ".rs",
+            ".ts",
+            ".tsx",
+            ".js",
+            ".jsx",
+            ".py",
+            ".vue",
+            ".svelte",
+            "/mod.rs",
+            "/index.ts",
+            "/index.js",
+            "/index.tsx",
+        ];
         for e in exts {
             if let Some(i) = index.get(&format!("{joined}{e}")) {
                 return Some(*i);
@@ -468,7 +494,12 @@ pub fn paint(
 
     let filter = st.filter.clone();
     let visible: Vec<usize> = (0..st.nodes.len())
-        .filter(|i| filter.as_ref().map(|f| &st.nodes[*i].ext == f).unwrap_or(true))
+        .filter(|i| {
+            filter
+                .as_ref()
+                .map(|f| &st.nodes[*i].ext == f)
+                .unwrap_or(true)
+        })
         .collect();
     let visible_set: HashSet<usize> = visible.iter().copied().collect();
 
@@ -483,10 +514,7 @@ pub fn paint(
             continue;
         }
         let alpha = (1.0 - (d / (rect.width() * 1.6))).clamp(0.06, 0.4);
-        painter.line_segment(
-            [a, b],
-            Stroke::new(0.9, p.blue.gamma_multiply(alpha)),
-        );
+        painter.line_segment([a, b], Stroke::new(0.9, p.blue.gamma_multiply(alpha)));
     }
 
     let pointer = resp.hover_pos();
@@ -522,7 +550,11 @@ pub fn paint(
         labeled += 1;
         let pos = screen_of(n);
         let name = n.rel.rsplit('/').next().unwrap_or(&n.rel);
-        let color = if st.hover == Some(i) { p.text } else { p.text_muted };
+        let color = if st.hover == Some(i) {
+            p.text
+        } else {
+            p.text_muted
+        };
         let size = if st.hover == Some(i) { 11.5 } else { 10.0 };
         // Sombra sutil para que el nombre se lea sobre cualquier zona del mapa.
         painter.text(

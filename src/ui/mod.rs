@@ -263,6 +263,8 @@ pub fn rail(app: &mut VelaApp, ctx: &Context) {
                 ("search", Icon::Search, "Buscar en el proyecto"),
                 ("session", Icon::Clock, "Sesión y bitácora"),
                 ("plugins", Icon::Plug, "Plugins"),
+                ("references", Icon::Book, "Referencias y diagnóstico"),
+                ("debug", Icon::Play, "Depurador visual (F5)"),
                 ("console", Icon::Terminal, "Consola y tareas"),
             ];
             for (view, icon, label) in items {
@@ -275,9 +277,15 @@ pub fn rail(app: &mut VelaApp, ctx: &Context) {
                     app.set_view(view);
                 }
             }
-            if w::icon_button(ui, &p, Icon::Constellation, 38.0, app.main_view == MainView::Map)
-                .on_hover_text("Constelación del proyecto  (Ctrl+Shift+M)")
-                .clicked()
+            if w::icon_button(
+                ui,
+                &p,
+                Icon::Constellation,
+                38.0,
+                app.main_view == MainView::Map,
+            )
+            .on_hover_text("Constelación del proyecto  (Ctrl+Shift+M)")
+            .clicked()
             {
                 app.actions.push(Action::StartMap);
             }
@@ -289,9 +297,15 @@ pub fn rail(app: &mut VelaApp, ctx: &Context) {
                 {
                     app.show_about = true;
                 }
-                if w::icon_button(ui, &p, Icon::Gear, 34.0, app.main_view == MainView::Settings)
-                    .on_hover_text("Ajustes  (Ctrl+,)")
-                    .clicked()
+                if w::icon_button(
+                    ui,
+                    &p,
+                    Icon::Gear,
+                    34.0,
+                    app.main_view == MainView::Settings,
+                )
+                .on_hover_text("Ajustes  (Ctrl+,)")
+                .clicked()
                 {
                     app.main_view = MainView::Settings;
                 }
@@ -348,7 +362,9 @@ pub fn status_bar(app: &mut VelaApp, ctx: &Context) {
                 } else if app.ws.is_open() {
                     let resp = ui.add(
                         egui::Label::new(
-                            RichText::new("git: sin repositorio").size(9.5).color(p.text_faint),
+                            RichText::new("git: sin repositorio")
+                                .size(9.5)
+                                .color(p.text_faint),
                         )
                         .sense(Sense::click()),
                     );
@@ -370,21 +386,60 @@ pub fn status_bar(app: &mut VelaApp, ctx: &Context) {
                             .color(p.text_faint),
                     );
                 }
+                if let Some(sym) = app.cursor_symbol.clone() {
+                    let n = app
+                        .symbols
+                        .as_ref()
+                        .map(|i| i.usage_count(&sym))
+                        .unwrap_or(0);
+                    let has_def = app
+                        .symbols
+                        .as_ref()
+                        .map(|i| !i.definitions(&sym).is_empty())
+                        .unwrap_or(false);
+                    if n > 1 || has_def {
+                        let resp = ui.add(
+                            egui::Label::new(
+                                RichText::new(format!("{sym} · {n} usos"))
+                                    .size(9.5)
+                                    .color(p.accent),
+                            )
+                            .sense(Sense::click()),
+                        );
+                        if resp.on_hover_text("Ver referencias (Shift+F12)").clicked() {
+                            app.actions.push(Action::FindReferences);
+                        }
+                    }
+                }
+                let errors = app.diagnostics.error_count();
+                if errors > 0 {
+                    let resp = ui.add(
+                        egui::Label::new(
+                            RichText::new(format!("{errors} error(es)"))
+                                .size(9.5)
+                                .color(p.red),
+                        )
+                        .sense(Sense::click()),
+                    );
+                    if resp.on_hover_text("Ver diagnóstico").clicked() {
+                        app.actions.push(Action::FindReferences);
+                    }
+                }
 
                 ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(
-                        RichText::new(format!(
-                            "{} · {}",
-                            settings::AUTHOR_SHORT,
-                            settings::CITY
-                        ))
-                        .size(9.0)
-                        .color(p.text_faint),
+                        RichText::new(format!("{} · {}", settings::AUTHOR_SHORT, settings::CITY))
+                            .size(9.0)
+                            .color(p.text_faint),
                     );
                     ui.label(
                         RichText::new(format!("{:.0} fps", app.perf.fps))
                             .size(9.0)
-                            .color(if app.perf.fps < 30.0 { p.amber } else { p.text_faint }),
+                            .color(if app.perf.fps < 30.0 {
+                                p.amber
+                            } else {
+                                p.text_faint
+                            }),
                     );
                     ui.label(RichText::new("·").size(9.0).color(p.text_faint));
                     if let Some(t) = app.active_tab() {
@@ -394,11 +449,7 @@ pub fn status_bar(app: &mut VelaApp, ctx: &Context) {
                                 .size(9.5)
                                 .color(p.text_muted),
                         );
-                        ui.label(
-                            RichText::new(t.lang.label())
-                                .size(9.5)
-                                .color(p.text_faint),
-                        );
+                        ui.label(RichText::new(t.lang.label()).size(9.5).color(p.text_faint));
                         ui.label(
                             RichText::new(format!("espacios: {}", app.settings.tab_size))
                                 .size(9.0)
@@ -455,12 +506,43 @@ pub fn main_area(app: &mut VelaApp, ctx: &Context) {
                         let idx = app.active.min(app.tabs.len() - 1);
                         app.active = idx;
                         let budget = app.perf.budget_bytes();
+                        let tab_id = app.tabs[idx].id;
+                        let active_rel = app.tabs[idx].rel.clone();
+                        let breakpoints = app.debugger.breakpoints_for(&active_rel);
+                        let debug_line = if app.debugger.active
+                            && app.debugger.current_file == active_rel
+                            && app.debugger.current_line > 0
+                        {
+                            Some(app.debugger.current_line)
+                        } else {
+                            None
+                        };
                         let out = {
                             let tab = &mut app.tabs[idx];
-                            editor::show(ui, tab, &app.palette, &app.settings, &mut app.editor, budget)
+                            editor::show(
+                                ui,
+                                tab,
+                                &app.palette,
+                                &app.settings,
+                                &mut app.editor,
+                                budget,
+                                &breakpoints,
+                                debug_line,
+                            )
                         };
                         if out.changed {
                             app.session_dirty = true;
+                        }
+                        if out.changed || app.symbols_tab != tab_id {
+                            app.refresh_symbols();
+                        } else {
+                            app.cursor_symbol = app.current_symbol();
+                        }
+                        if out.goto_request {
+                            app.goto_definition();
+                        }
+                        if let Some(line) = out.toggle_breakpoint {
+                            app.toggle_breakpoint_for(&active_rel, line);
                         }
                     }
                 });
@@ -545,14 +627,17 @@ fn tab_strip(app: &mut VelaApp, ui: &mut Ui) {
                     );
                     let x_resp = ui.interact(x_rect, resp.id.with("close"), Sense::click());
                     if x_resp.hovered() {
-                        ui.painter()
-                            .circle_filled(x_rect.center(), 7.0, p.bg_hover);
+                        ui.painter().circle_filled(x_rect.center(), 7.0, p.bg_hover);
                     }
                     paint_icon(
                         ui.painter(),
                         Icon::Close,
                         x_rect.shrink(3.0),
-                        if x_resp.hovered() { p.text } else { p.text_faint },
+                        if x_resp.hovered() {
+                            p.text
+                        } else {
+                            p.text_faint
+                        },
                     );
                     if x_resp.clicked() {
                         close = Some(*i);
@@ -588,7 +673,11 @@ fn tab_strip(app: &mut VelaApp, ui: &mut Ui) {
                     ui.painter(),
                     Icon::Plus,
                     plus_rect.shrink(7.0),
-                    if plus_resp.hovered() { p.text } else { p.text_faint },
+                    if plus_resp.hovered() {
+                        p.text
+                    } else {
+                        p.text_faint
+                    },
                 );
                 if plus_resp.clicked() {
                     let dir = app
@@ -636,7 +725,13 @@ fn crumbs(app: &mut VelaApp, ui: &mut Ui) {
             editor::breadcrumb(ui, &p, &tab.rel, tab.lang);
             if tab.huge {
                 ui.add_space(6.0);
-                w::badge(ui, &p, "archivo grande · resaltado mínimo", p.amber, p.bg_input);
+                w::badge(
+                    ui,
+                    &p,
+                    "archivo grande · resaltado mínimo",
+                    p.amber,
+                    p.bg_input,
+                );
             }
             if app.settings.wrap {
                 ui.add_space(6.0);
@@ -685,11 +780,7 @@ fn welcome(app: &mut VelaApp, ui: &mut Ui) {
     let glow_center = Pos2::new(full.center().x, full.top() + 160.0);
     for i in (1..=6).rev() {
         let r = 40.0 * i as f32;
-        painter.circle_filled(
-            glow_center,
-            r,
-            p.accent.gamma_multiply(0.008 * i as f32),
-        );
+        painter.circle_filled(glow_center, r, p.accent.gamma_multiply(0.008 * i as f32));
     }
 
     let mut open = false;
@@ -866,7 +957,8 @@ fn welcome(app: &mut VelaApp, ui: &mut Ui) {
         app.main_view = MainView::Settings;
     }
     if let Some(path) = recent {
-        app.actions.push(Action::OpenWorkspace(std::path::PathBuf::from(path)));
+        app.actions
+            .push(Action::OpenWorkspace(std::path::PathBuf::from(path)));
     }
 }
 
@@ -888,15 +980,29 @@ fn map_view(app: &mut VelaApp, ctx: &Context) {
                         .rect_filled(back_rect, Rounding::same(theme::R_MD), p.bg_hover);
                 }
                 let bc = back_rect.center();
-                let bstroke = Stroke::new(1.6, if back_resp.hovered() { p.text } else { p.text_muted });
-                ui.painter()
-                    .line_segment([Pos2::new(bc.x + 2.0, bc.y - 5.0), Pos2::new(bc.x - 3.0, bc.y)], bstroke);
-                ui.painter()
-                    .line_segment([Pos2::new(bc.x - 3.0, bc.y), Pos2::new(bc.x + 2.0, bc.y + 5.0)], bstroke);
-                if back_resp
-                    .on_hover_text("Volver al editor")
-                    .clicked()
-                {
+                let bstroke = Stroke::new(
+                    1.6,
+                    if back_resp.hovered() {
+                        p.text
+                    } else {
+                        p.text_muted
+                    },
+                );
+                ui.painter().line_segment(
+                    [
+                        Pos2::new(bc.x + 2.0, bc.y - 5.0),
+                        Pos2::new(bc.x - 3.0, bc.y),
+                    ],
+                    bstroke,
+                );
+                ui.painter().line_segment(
+                    [
+                        Pos2::new(bc.x - 3.0, bc.y),
+                        Pos2::new(bc.x + 2.0, bc.y + 5.0),
+                    ],
+                    bstroke,
+                );
+                if back_resp.on_hover_text("Volver al editor").clicked() {
                     app.main_view = MainView::Editor;
                 }
                 ui.label(
@@ -989,13 +1095,9 @@ fn dim(ctx: &Context, id: &str) -> bool {
         .fixed_pos(Pos2::ZERO)
         .order(Order::Foreground)
         .show(ctx, |ui| {
-            let (rect, resp) =
-                ui.allocate_exact_size(ctx.screen_rect().size(), Sense::click());
-            ui.painter().rect_filled(
-                rect,
-                Rounding::ZERO,
-                Color32::from_black_alpha(130),
-            );
+            let (rect, resp) = ui.allocate_exact_size(ctx.screen_rect().size(), Sense::click());
+            ui.painter()
+                .rect_filled(rect, Rounding::ZERO, Color32::from_black_alpha(130));
             if resp.clicked() {
                 clicked = true;
             }
@@ -1018,6 +1120,7 @@ fn palette_overlay(app: &mut VelaApp, ctx: &Context) {
         PaletteMode::Files => "Buscar archivo por nombre…",
         PaletteMode::Commands => "Escribe un comando…",
         PaletteMode::Goto => "Número de línea…",
+        PaletteMode::Complete => "Completar identificador del archivo…",
     };
     let mut chosen: Option<String> = None;
     let mut close = false;
@@ -1074,7 +1177,18 @@ fn palette_overlay(app: &mut VelaApp, ctx: &Context) {
                     let mut filtered: Vec<(usize, i32)> = Vec::new();
                     if mode != PaletteMode::Goto {
                         for (i, item) in app.palette_ui.items.iter().enumerate() {
-                            let hay = format!("{} {}", item.title, item.hint);
+                            // El propio prefijo recién escrito no es un candidato útil.
+                            if mode == PaletteMode::Complete
+                                && item.title.eq_ignore_ascii_case(app.palette_ui.query.trim())
+                            {
+                                continue;
+                            }
+                            let hay = if mode == PaletteMode::Complete {
+                                // Completado: solo el identificador; las pistas son metadatos.
+                                item.title.clone()
+                            } else {
+                                format!("{} {}", item.title, item.hint)
+                            };
                             if let Some(score) = fuzzy(&app.palette_ui.query, &hay) {
                                 filtered.push((i, score));
                             }
@@ -1098,7 +1212,11 @@ fn palette_overlay(app: &mut VelaApp, ctx: &Context) {
                                 "Escribe un número de línea".to_string()
                             })
                             .size(12.0)
-                            .color(if valid { p.text } else { p.text_faint }),
+                            .color(if valid {
+                                p.text
+                            } else {
+                                p.text_faint
+                            }),
                         );
                         ui.add_space(4.0);
                         if valid && ui.input(|i| i.key_pressed(Key::Enter)) {
@@ -1194,9 +1312,16 @@ fn palette_overlay(app: &mut VelaApp, ctx: &Context) {
                         w::separator(ui, &p);
                         ui.horizontal(|ui| {
                             ui.label(
-                                RichText::new("↑↓ navegar  ·  Enter abrir  ·  Esc cerrar")
-                                    .size(9.0)
-                                    .color(p.text_faint),
+                                RichText::new(format!(
+                                    "↑↓ navegar  ·  {}  ·  Esc cerrar",
+                                    if mode == PaletteMode::Complete {
+                                        "Enter insertar"
+                                    } else {
+                                        "Enter abrir"
+                                    }
+                                ))
+                                .size(9.0)
+                                .color(p.text_faint),
                             );
                             ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
                                 ui.label(
@@ -1204,6 +1329,7 @@ fn palette_overlay(app: &mut VelaApp, ctx: &Context) {
                                         PaletteMode::Files => "archivos",
                                         PaletteMode::Commands => "comandos",
                                         PaletteMode::Goto => "ir a línea",
+                                        PaletteMode::Complete => "completar",
                                     })
                                     .size(9.0)
                                     .color(p.text_faint),
@@ -1228,6 +1354,7 @@ enum ModalOutcome {
     CreateFile(String),
     CreateFolder(String),
     Rename(String, String),
+    RenameSymbol(String, String),
     Delete(String),
     CloseTab(usize, bool),
     Trust(usize),
@@ -1338,6 +1465,37 @@ fn modal_overlay(app: &mut VelaApp, ctx: &Context) {
                                     let to = format!("{parent}{}", name.trim());
                                     if !name.trim().is_empty() && to != *rel {
                                         outcome = ModalOutcome::Rename(rel.clone(), to);
+                                    }
+                                }
+                                Some(false) => outcome = ModalOutcome::Close,
+                                None => {}
+                            }
+                        }
+                        Modal::RenameSymbol { from, to, count } => {
+                            modal_title(ui, &p, "Renombrar símbolo");
+                            sub(ui, &p, &format!("{from} · {count} uso(s) en este archivo"));
+                            let resp = ui.add(
+                                TextEdit::singleline(to)
+                                    .hint_text("nuevo nombre")
+                                    .desired_width(f32::INFINITY)
+                                    .font(FontId::monospace(12.0)),
+                            );
+                            resp.request_focus();
+                            ui.add_space(6.0);
+                            ui.label(
+                                RichText::new(
+                                    "Se reemplazarán todas las apariciones del identificador en el archivo abierto.",
+                                )
+                                .size(9.5)
+                                .color(p.text_faint),
+                            );
+                            ui.add_space(10.0);
+                            match modal_buttons(ui, &p, "Renombrar") {
+                                Some(true) => {
+                                    let new_name = to.trim().to_string();
+                                    if !new_name.is_empty() && new_name != *from {
+                                        outcome =
+                                            ModalOutcome::RenameSymbol(from.clone(), new_name);
                                     }
                                 }
                                 Some(false) => outcome = ModalOutcome::Close,
@@ -1549,17 +1707,15 @@ fn modal_overlay(app: &mut VelaApp, ctx: &Context) {
             }
         }
         ModalOutcome::Close => app.modal = None,
-        ModalOutcome::CreateFile(rel) => {
-            match app.ws.create_file(&rel, "") {
-                Ok(_) => {
-                    app.modal = None;
-                    app.actions.push(Action::RefreshWorkspace);
-                    app.actions.push(Action::OpenFile(rel, None));
-                    app.toast("Archivo creado", ToastKind::Ok);
-                }
-                Err(e) => app.modal = Some(Modal::Error("No se pudo crear".into(), e)),
+        ModalOutcome::CreateFile(rel) => match app.ws.create_file(&rel, "") {
+            Ok(_) => {
+                app.modal = None;
+                app.actions.push(Action::RefreshWorkspace);
+                app.actions.push(Action::OpenFile(rel, None));
+                app.toast("Archivo creado", ToastKind::Ok);
             }
-        }
+            Err(e) => app.modal = Some(Modal::Error("No se pudo crear".into(), e)),
+        },
         ModalOutcome::CreateFolder(rel) => match app.ws.create_dir(&rel) {
             Ok(_) => {
                 app.modal = None;
@@ -1582,6 +1738,10 @@ fn modal_overlay(app: &mut VelaApp, ctx: &Context) {
             }
             Err(e) => app.modal = Some(Modal::Error("No se pudo renombrar".into(), e)),
         },
+        ModalOutcome::RenameSymbol(from, to) => {
+            app.apply_symbol_rename(&from, &to);
+            app.modal = None;
+        }
         ModalOutcome::Delete(path) => match app.ws.delete(&path) {
             Ok(_) => {
                 if let Some(idx) = app.tabs.iter().position(|t| t.rel == path) {
@@ -1884,10 +2044,7 @@ fn toasts_overlay(app: &mut VelaApp, ctx: &Context) {
                                     ui.painter(),
                                     icon,
                                     Rect::from_center_size(
-                                        Pos2::new(
-                                            ui.cursor().left() + 7.0,
-                                            ui.cursor().center().y,
-                                        ),
+                                        Pos2::new(ui.cursor().left() + 7.0, ui.cursor().center().y),
                                         Vec2::splat(13.0),
                                     ),
                                     color,
@@ -1895,9 +2052,7 @@ fn toasts_overlay(app: &mut VelaApp, ctx: &Context) {
                                 ui.add_space(14.0);
                                 ui.add(
                                     egui::Label::new(
-                                        RichText::new(&toast.text)
-                                            .size(10.5)
-                                            .color(p.text),
+                                        RichText::new(&toast.text).size(10.5).color(p.text),
                                     )
                                     .wrap(),
                                 );
@@ -1934,9 +2089,7 @@ fn fuzzy(needle: &str, hay: &str) -> Option<i32> {
                 score += 14;
             }
         }
-        if i == 0
-            || matches!(h[i - 1], '/' | '\\' | '_' | '-' | '.' | ' ' | ':')
-        {
+        if i == 0 || matches!(h[i - 1], '/' | '\\' | '_' | '-' | '.' | ' ' | ':') {
             score += 12;
         }
         last = Some(i);

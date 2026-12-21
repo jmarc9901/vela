@@ -29,3 +29,6 @@ desktop.ini
 *.log
 *.tmp
 *.bak
+
+# Capturas y artefactos locales de revisión
+.preview/

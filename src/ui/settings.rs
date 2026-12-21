@@ -361,33 +361,66 @@ pub fn settings_view(app: &mut VelaApp, ui: &mut Ui) {
                     ui.add_space(12.0);
 
                     // Atajos
-                    section(ui, &p, "Atajos", "Todo el producto se puede usar sin ratón.");
-                    wrap(ui, &p, "", |ui| {
-                        for (k, v) in [
-                            ("Ctrl+P", "abrir archivo"),
-                            ("Ctrl+Shift+P · Ctrl+K", "paleta de comandos"),
-                            ("Ctrl+S / Ctrl+Shift+S", "guardar / guardar todo"),
-                            ("Ctrl+W", "cerrar pestaña"),
-                            ("Ctrl+Tab", "siguiente pestaña"),
-                            ("Ctrl+B / Ctrl+J", "barra lateral / colaborador IA"),
-                            ("Ctrl+Shift+F", "buscar en el proyecto"),
-                            ("Ctrl+Shift+M", "constelación"),
-                            ("Ctrl+Shift+J", "consola"),
-                            ("Ctrl+Shift+N", "Notch"),
-                            ("Ctrl+,", "ajustes"),
-                            ("Ctrl+G", "ir a la línea"),
-                            ("Ctrl+F", "buscar en el archivo"),
-                            ("Esc", "cerrar panel o diálogo"),
-                        ] {
+                    section(ui, &p, "Atajos", "Todo se puede usar sin ratón y cada atajo es tuyo: edítalo o déjalo vacío para desactivarlo.");
+                    wrap(ui, &p, "Combinaciones", |ui| {
+                        let mut restore = false;
+                        for def in crate::shortcuts::DEFS {
+                            let current = app
+                                .settings
+                                .shortcuts
+                                .get(def.id)
+                                .cloned()
+                                .unwrap_or_default();
+                            let invalid = !current.trim().is_empty()
+                                && crate::shortcuts::parse(&current).is_none();
                             ui.horizontal(|ui| {
                                 ui.add_sized(
-                                    [160.0, 16.0],
+                                    [230.0, 18.0],
                                     egui::Label::new(
-                                        RichText::new(k).monospace().size(10.0).color(p.accent),
+                                        RichText::new(def.label).size(10.5).color(p.text_muted),
                                     ),
                                 );
-                                ui.label(RichText::new(v).size(10.5).color(p.text_muted));
+                                let mut buf = current.clone();
+                                let resp = ui.add(
+                                    TextEdit::singleline(&mut buf)
+                                        .desired_width(140.0)
+                                        .font(FontId::monospace(10.0)),
+                                );
+                                if resp.changed() {
+                                    app.settings.shortcuts.insert(
+                                        def.id.to_string(),
+                                        buf.trim().to_string(),
+                                    );
+                                    app.settings_dirty = true;
+                                }
+                                if invalid {
+                                    ui.label(RichText::new("inválido").size(9.0).color(p.red));
+                                } else if current.trim().is_empty() {
+                                    ui.label(
+                                        RichText::new("desactivado")
+                                            .size(9.0)
+                                            .color(p.text_faint),
+                                    );
+                                }
                             });
+                        }
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            if w::ghost_button(ui, &p, "Restaurar atajos").clicked() {
+                                restore = true;
+                            }
+                            ui.label(
+                                RichText::new(
+                                    "Formato: Ctrl+Shift+P, Alt+K, F12, Shift+F12. Sin modificador solo se admite F1–F35, Esc o Tab.",
+                                )
+                                .size(9.0)
+                                .color(p.text_faint),
+                            );
+                        });
+                        if restore {
+                            app.settings.shortcuts = crate::shortcuts::defaults();
+                            app.settings_dirty = true;
+                            app.toast("Atajos restaurados", ToastKind::Ok);
                         }
                     });
                     ui.add_space(12.0);
@@ -469,12 +502,7 @@ fn author(ui: &mut Ui, p: &Palette) {
                 let (rect, _) = ui.allocate_exact_size(Vec2::splat(42.0), Sense::hover());
                 let painter = ui.painter();
                 painter.rect_filled(rect, egui::Rounding::same(10.0), p.bg_input);
-                paint_icon(
-                    painter,
-                    Icon::Constellation,
-                    rect.shrink(7.0),
-                    p.accent,
-                );
+                paint_icon(painter, Icon::Constellation, rect.shrink(7.0), p.accent);
                 ui.add_space(8.0);
                 ui.vertical(|ui| {
                     ui.label(RichText::new("Vela").size(15.0).strong().color(p.text));
@@ -495,12 +523,8 @@ fn author(ui: &mut Ui, p: &Palette) {
             });
             ui.add_space(6.0);
             let link = ui.add(
-                egui::Label::new(
-                    RichText::new(LINK)
-                        .size(10.5)
-                        .color(p.blue),
-                )
-                .sense(Sense::click()),
+                egui::Label::new(RichText::new(LINK).size(10.5).color(p.blue))
+                    .sense(Sense::click()),
             );
             if link.clicked() {
                 settings::open_external(LINK);

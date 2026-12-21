@@ -1,6 +1,4 @@
-use egui::{
-    Align2, Color32, FontId, Label, Response, RichText, Rounding, Sense, Stroke, Ui, Vec2,
-};
+use egui::{Align2, Color32, FontId, Label, Response, RichText, Rounding, Sense, Stroke, Ui, Vec2};
 
 use crate::icons::{paint_icon, Icon};
 use crate::theme::{self, Palette};
@@ -9,7 +7,8 @@ pub fn icon_button(ui: &mut Ui, p: &Palette, icon: Icon, size: f32, active: bool
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
     if active || resp.hovered() {
         let bg = if active { p.accent_soft } else { p.bg_hover };
-        ui.painter().rect_filled(rect, Rounding::same(theme::R_MD), bg);
+        ui.painter()
+            .rect_filled(rect, Rounding::same(theme::R_MD), bg);
     }
     let ir = egui::Rect::from_center_size(rect.center(), Vec2::splat(size * 0.52));
     let col = if active {
@@ -33,11 +32,7 @@ pub fn text_button(ui: &mut Ui, p: &Palette, label: &str, color: Color32) -> Res
 }
 
 pub fn primary_button(ui: &mut Ui, p: &Palette, label: &str) -> Response {
-    let text_color = if p.dark {
-        p.bg
-    } else {
-        Color32::WHITE
-    };
+    let text_color = if p.dark { p.bg } else { Color32::WHITE };
     ui.add(
         egui::Button::new(RichText::new(label).color(text_color).strong().size(12.5))
             .fill(p.accent)
@@ -63,7 +58,9 @@ pub fn icon_text_button(
     active: bool,
 ) -> Response {
     let font = FontId::proportional(12.0);
-    let galley = ui.painter().layout_no_wrap(label.to_string(), font.clone(), p.text);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_string(), font.clone(), p.text);
     let w = galley.size().x + 40.0;
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 26.0), Sense::click());
     let bg = if active {
@@ -74,7 +71,8 @@ pub fn icon_text_button(
         Color32::TRANSPARENT
     };
     if bg != Color32::TRANSPARENT {
-        ui.painter().rect_filled(rect, Rounding::same(theme::R_MD), bg);
+        ui.painter()
+            .rect_filled(rect, Rounding::same(theme::R_MD), bg);
     }
     let ir = egui::Rect::from_center_size(
         egui::pos2(rect.left() + 14.0, rect.center().y),
@@ -94,7 +92,9 @@ pub fn icon_text_button(
 
 pub fn chip(ui: &mut Ui, p: &Palette, label: &str, selected: bool) -> Response {
     let font = FontId::proportional(11.0);
-    let galley = ui.painter().layout_no_wrap(label.to_string(), font.clone(), p.text);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_string(), font.clone(), p.text);
     let w = galley.size().x + 18.0;
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 22.0), Sense::click());
     let bg = if selected {
@@ -121,11 +121,14 @@ pub fn chip(ui: &mut Ui, p: &Palette, label: &str, selected: bool) -> Response {
 
 pub fn badge(ui: &mut Ui, p: &Palette, text: &str, fg: Color32, bg: Color32) {
     let font = FontId::proportional(10.0);
-    let galley = ui.painter().layout_no_wrap(text.to_string(), font.clone(), fg);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_string(), font.clone(), fg);
     let w = galley.size().x + 12.0;
     let (rect, _) = ui.allocate_exact_size(Vec2::new(w, 17.0), Sense::hover());
     ui.painter().rect_filled(rect, Rounding::same(4.0), bg);
-    ui.painter().text(rect.center(), Align2::CENTER_CENTER, text, font, fg);
+    ui.painter()
+        .text(rect.center(), Align2::CENTER_CENTER, text, font, fg);
 }
 
 pub fn section_label(ui: &mut Ui, p: &Palette, text: &str) {
@@ -192,17 +195,18 @@ pub fn logo(painter: &egui::Painter, rect: egui::Rect, p: &Palette) {
         (0.02, 0.00, 0.038),
         (0.14, 0.12, 0.030),
     ] {
-        painter.circle_filled(
-            egui::pos2(mast_x + w * dx, c.y + w * dy),
-            w * r,
-            p.accent,
-        );
+        painter.circle_filled(egui::pos2(mast_x + w * dx, c.y + w * dy), w * r, p.accent);
     }
 }
 
 pub fn hover_rect(ui: &Ui, rect: egui::Rect, p: &Palette, strong: bool) {
-    let bg = if strong { p.bg_hover } else { p.bg_hover.gamma_multiply(0.6) };
-    ui.painter().rect_filled(rect, Rounding::same(theme::R_SM), bg);
+    let bg = if strong {
+        p.bg_hover
+    } else {
+        p.bg_hover.gamma_multiply(0.6)
+    };
+    ui.painter()
+        .rect_filled(rect, Rounding::same(theme::R_SM), bg);
 }
 
 pub fn wordmark(ui: &mut Ui, p: &Palette) {
@@ -252,7 +256,11 @@ pub fn markdown(ui: &mut Ui, p: &Palette, text: &str, allow_apply: bool) -> Mark
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         let label = if path.is_empty() {
-                            if kind.is_empty() { "código".to_string() } else { kind.to_string() }
+                            if kind.is_empty() {
+                                "código".to_string()
+                            } else {
+                                kind.to_string()
+                            }
                         } else {
                             format!("{}  ·  {}", kind, path)
                         };
@@ -260,9 +268,11 @@ pub fn markdown(ui: &mut Ui, p: &Palette, text: &str, allow_apply: bool) -> Mark
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui
                                 .add(
-                                    egui::Button::new(RichText::new("Copiar").size(9.5).color(p.text_muted))
-                                        .fill(Color32::TRANSPARENT)
-                                        .stroke(Stroke::NONE),
+                                    egui::Button::new(
+                                        RichText::new("Copiar").size(9.5).color(p.text_muted),
+                                    )
+                                    .fill(Color32::TRANSPARENT)
+                                    .stroke(Stroke::NONE),
                                 )
                                 .clicked()
                             {
@@ -271,8 +281,13 @@ pub fn markdown(ui: &mut Ui, p: &Palette, text: &str, allow_apply: bool) -> Mark
                         });
                     });
                     ui.add(
-                        Label::new(RichText::new(code.trim_end()).monospace().size(11.5).color(p.text))
-                            .wrap(),
+                        Label::new(
+                            RichText::new(code.trim_end())
+                                .monospace()
+                                .size(11.5)
+                                .color(p.text),
+                        )
+                        .wrap(),
                     );
                     if allow_apply {
                         let is_file = kind == "vela-file" && !path.is_empty();
@@ -296,17 +311,36 @@ pub fn markdown(ui: &mut Ui, p: &Palette, text: &str, allow_apply: bool) -> Mark
         }
 
         if tr.starts_with("### ") {
-            ui.label(RichText::new(tr[4..].to_string()).size(12.5).strong().color(p.text));
+            ui.label(
+                RichText::new(tr[4..].to_string())
+                    .size(12.5)
+                    .strong()
+                    .color(p.text),
+            );
         } else if tr.starts_with("## ") {
-            ui.label(RichText::new(tr[3..].to_string()).size(13.5).strong().color(p.text));
+            ui.label(
+                RichText::new(tr[3..].to_string())
+                    .size(13.5)
+                    .strong()
+                    .color(p.text),
+            );
         } else if tr.starts_with("# ") {
-            ui.label(RichText::new(tr[2..].to_string()).size(14.5).strong().color(p.text));
+            ui.label(
+                RichText::new(tr[2..].to_string())
+                    .size(14.5)
+                    .strong()
+                    .color(p.text),
+            );
         } else if tr.starts_with("- ") || tr.starts_with("* ") {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("·").size(12.0).color(p.accent));
                 ui.add(
-                    Label::new(RichText::new(clean_inline(&tr[2..])).size(12.0).color(p.text))
-                        .wrap(),
+                    Label::new(
+                        RichText::new(clean_inline(&tr[2..]))
+                            .size(12.0)
+                            .color(p.text),
+                    )
+                    .wrap(),
                 );
             });
         } else if tr.is_empty() {
@@ -335,10 +369,12 @@ fn clean_inline(s: &str) -> String {
 /// Barra de progreso fina usada por el gobernador y el presupuesto de contexto.
 pub fn meter(ui: &mut Ui, p: &Palette, fraction: f32, color: Color32, width: f32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 4.0), Sense::hover());
-    ui.painter().rect_filled(rect, Rounding::same(2.0), p.bg_hover);
+    ui.painter()
+        .rect_filled(rect, Rounding::same(2.0), p.bg_hover);
     let f = fraction.clamp(0.0, 1.0);
     if f > 0.0 {
-        let filled = egui::Rect::from_min_size(rect.min, Vec2::new(rect.width() * f, rect.height()));
+        let filled =
+            egui::Rect::from_min_size(rect.min, Vec2::new(rect.width() * f, rect.height()));
         ui.painter().rect_filled(filled, Rounding::same(2.0), color);
     }
 }
