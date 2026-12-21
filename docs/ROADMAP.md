@@ -47,6 +47,9 @@ fricción. *Cumplido.*
 - 🟡 Núcleo propio sin LSP: índice de símbolos tolerante por archivo activo, ir a definición,
   referencias, renombre y completado léxico.
 - 🟡 Diagnósticos de Rust con `cargo check --message-format=short` en hilo aparte y panel clicable.
+- 🟡 Depurador visual propio para Python (`sys.settrace`): puntos de interrupción, pasos, pila,
+  variables con cambios, traza y salida en panel integrado.
+- ⬜ LSP/depurador nativo para Rust y JavaScript/TypeScript.
 - ⬜ Formateo y linting externos con presets.
 - ⬜ Git: staging por hunks y ramas desde la UI.
 
@@ -63,16 +66,16 @@ Criterio: el agente propone, tú dispones. Ninguna acción destructiva sin aprob
 
 ## Fase 6 — Plataformas y distribución
 
-- 🟡 Windows x86_64 (objetivo principal, ya compila).
-- ⬜ Linux (pruebas con Debian/Ubuntu y Fedora).
+- 🟡 Windows x86_64 (objetivo principal, ya compila y se empaqueta en release).
+- 🟡 Linux x86_64 (compilación y tests en CI; paquete tar.gz en release).
 - ⬜ macOS (Apple Silicon e Intel).
 - ⬜ Modo portable real (config junto al ejecutable).
-- ⬜ Actualizaciones firmadas.
+- ⬜ Actualizaciones firmadas (release incluye sumas SHA-256, aún sin firma de código).
 - ⬜ Accesibilidad auditada con lector de pantalla.
 
 ## Fase 7 — Diferenciación profunda
 
-- ⬜ Depuración multi-lenguaje con UI propia.
+- 🟡 Depuración multi-lenguaje con UI propia (Python operativo; Rust/JS pendientes).
 - ⬜ Integración con el ecosistema de utilidades Windows del autor.
 - ⬜ Modo enfoque: solo editor y consola.
 - ⬜ Perfiles de rendimiento por proyecto.

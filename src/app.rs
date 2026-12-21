@@ -9,13 +9,14 @@ use egui::ViewportCommand;
 use crate::ai::{self, AiEvent, LedgerEntry, Msg, Role};
 use crate::console::ConsoleState;
 use crate::constellation::ConstellationState;
+use crate::debugger::DebuggerState;
 use crate::diagnostics::DiagnosticState;
 use crate::editor::{offset_of_line, EditorState, Tab};
-use crate::symbols::SymbolIndex;
 use crate::git::GitState;
 use crate::perf::PerfState;
 use crate::plugins::{PluginEvent, PluginHost};
 use crate::settings::{self, PerfMode, PortableSession, Settings};
+use crate::symbols::SymbolIndex;
 use crate::theme::{self, Palette};
 use crate::workspace::{SearchState, Workspace};
 
@@ -85,15 +86,27 @@ pub struct PendingPatch {
 }
 
 pub enum Modal {
-    NewFile { dir: String, name: String },
-    NewFolder { dir: String, name: String },
-    Rename { rel: String, name: String },
+    NewFile {
+        dir: String,
+        name: String,
+    },
+    NewFolder {
+        dir: String,
+        name: String,
+    },
+    Rename {
+        rel: String,
+        name: String,
+    },
     RenameSymbol {
         from: String,
         to: String,
         count: usize,
     },
-    Delete { path: String, is_dir: bool },
+    Delete {
+        path: String,
+        is_dir: bool,
+    },
     CloseTab(usize),
     TrustPlugin(usize),
     Patch(PendingPatch),
@@ -131,6 +144,11 @@ pub enum Action {
     FindReferences,
     RenameSymbol,
     RunDiagnostics,
+    DebugStart,
+    DebugStepOver,
+    DebugStepInto,
+    DebugStop,
+    ToggleBreakpoint(Option<usize>),
 }
 
 pub struct AiState {
@@ -217,6 +235,8 @@ pub struct VelaApp {
     pub(crate) symbols_tab: u64,
     pub(crate) cursor_symbol: Option<String>,
     pub(crate) diagnostics: DiagnosticState,
+    /// Depurador visual de Python (paso a paso, pila, variables y traza).
+    pub(crate) debugger: DebuggerState,
 }
 
 impl VelaApp {
@@ -280,6 +300,7 @@ impl VelaApp {
             symbols_tab: 0,
             cursor_symbol: None,
             diagnostics: DiagnosticState::default(),
+            debugger: DebuggerState::default(),
         };
         app.view = app.settings.sidebar_view.clone();
         app.ai.show_ledger = app.settings.ai_show_ledger;
@@ -437,6 +458,138 @@ impl VelaApp {
         }
     }
 
+    pub fn debug_start(&mut self) {
+        if self.debugger.active {
+            if self.debugger.paused {
+                self.debug_continue();
+            } else {
+                self.toast("El depurador ya está en ejecución", ToastKind::Info);
+            }
+            return;
+        }
+        let Some(root) = self.ws.root.clone() else {
+            self.toast("Abre una carpeta antes de depurar", ToastKind::Warn);
+            return;
+        };
+        let Some(tab) = self.active_tab() else {
+            self.toast("Abre un archivo Python (.py) para depurar", ToastKind::Warn);
+            return;
+        };
+        if tab.lang != crate::syntax::Lang::Python {
+            self.toast(
+                "El depurador visual ejecuta archivos Python (.py)",
+                ToastKind::Warn,
+            );
+            self.status = "Depurador visual: abre un archivo .py".into();
+            return;
+        }
+        let rel = tab.rel.clone();
+        if tab.dirty {
+            let idx = self.active;
+            self.save_tab(idx);
+        }
+        if self.active_tab().map(|t| t.dirty).unwrap_or(true) {
+            self.toast(
+                "No se pudo guardar el archivo antes de depurar",
+                ToastKind::Error,
+            );
+            return;
+        }
+        match self.debugger.start(&root, &rel) {
+            Ok(()) => {
+                self.main_view = MainView::Editor;
+                self.set_view("debug");
+                self.status = format!("Depurando {rel}…");
+                self.toast(
+                    "Depurador iniciado · F10 paso, F11 entrar, F5 continuar",
+                    ToastKind::Info,
+                );
+            }
+            Err(e) => {
+                self.status = e.clone();
+                self.toast(e, ToastKind::Error);
+            }
+        }
+    }
+
+    fn run_debugger_step(&mut self, action: &str) {
+        if !self.debugger.active {
+            self.toast(
+                "Inicia el depurador con F5 sobre un archivo .py",
+                ToastKind::Info,
+            );
+            return;
+        }
+        if !self.debugger.paused {
+            self.toast(
+                "El programa está en ejecución; espera la pausa o detenlo",
+                ToastKind::Info,
+            );
+            return;
+        }
+        let ok = match action {
+            "next" => self.debugger.step_over(),
+            "step" => self.debugger.step_into(),
+            "continue" => self.debugger.continue_run(),
+            _ => false,
+        };
+        if ok {
+            self.status = format!("Depurador · {}", self.debugger.status);
+        } else {
+            self.toast("No se pudo enviar la orden al depurador", ToastKind::Error);
+        }
+    }
+
+    pub fn debug_continue(&mut self) {
+        self.run_debugger_step("continue");
+    }
+
+    pub fn debug_step_over(&mut self) {
+        self.run_debugger_step("next");
+    }
+
+    pub fn debug_step_into(&mut self) {
+        self.run_debugger_step("step");
+    }
+
+    pub fn debug_stop(&mut self) {
+        let had = self.debugger.active;
+        self.debugger.stop();
+        if had {
+            self.status = "Depurador detenido".into();
+            self.toast("Depurador detenido", ToastKind::Info);
+        }
+    }
+
+    /// Alterna un punto de interrupción en `rel:line` y actualiza la sesión activa.
+    pub fn toggle_breakpoint_for(&mut self, rel: &str, line: usize) {
+        if rel.is_empty() || line == 0 {
+            return;
+        }
+        let root = self.ws.root.clone();
+        let added = self.debugger.toggle_breakpoint(root.as_deref(), rel, line);
+        let msg = if added {
+            format!("Punto de interrupción añadido en {rel}:{line}")
+        } else {
+            format!("Punto de interrupción eliminado en {rel}:{line}")
+        };
+        self.status = msg.clone();
+        self.toast(msg, ToastKind::Info);
+    }
+
+    pub fn toggle_breakpoint_at_cursor(&mut self) {
+        let Some(tab) = self.active_tab() else {
+            self.toast(
+                "Abre un archivo para marcar puntos de interrupción",
+                ToastKind::Warn,
+            );
+            return;
+        };
+        let rel = tab.rel.clone();
+        let line = tab.line_col().0;
+        self.toggle_breakpoint_for(&rel, line);
+    }
+
     pub fn toast(&mut self, text: impl Into<String>, kind: ToastKind) {
         self.toasts.push(Toast {
             text: text.into(),
@@ -576,11 +729,7 @@ impl VelaApp {
                     .as_ref()
                     .map(|i| i.words.iter().map(|w| w.name.clone()).collect())
                     .unwrap_or_default();
-                names.extend(
-                    crate::symbols::keywords(lang)
-                        .iter()
-                        .map(|s| s.to_string()),
-                );
+                names.extend(crate::symbols::keywords(lang).iter().map(|s| s.to_string()));
                 names.sort();
                 names.dedup();
                 for name in names {
@@ -608,40 +757,186 @@ impl VelaApp {
 
     pub fn commands(&self) -> Vec<(String, String, String)> {
         let mut v: Vec<(String, String, String)> = vec![
-            ("file.save".into(), "Guardar archivo".into(), "Ctrl+S".into()),
-            ("file.saveAll".into(), "Guardar todo".into(), "Ctrl+Shift+S".into()),
-            ("file.new".into(), "Nuevo archivo".into(), "en la carpeta activa".into()),
-            ("file.newFolder".into(), "Nueva carpeta".into(), String::new()),
-            ("file.reload".into(), "Recargar desde disco".into(), String::new()),
-            ("ws.open".into(), "Abrir carpeta…".into(), "Ctrl+Shift+O".into()),
+            (
+                "file.save".into(),
+                "Guardar archivo".into(),
+                "Ctrl+S".into(),
+            ),
+            (
+                "file.saveAll".into(),
+                "Guardar todo".into(),
+                "Ctrl+Shift+S".into(),
+            ),
+            (
+                "file.new".into(),
+                "Nuevo archivo".into(),
+                "en la carpeta activa".into(),
+            ),
+            (
+                "file.newFolder".into(),
+                "Nueva carpeta".into(),
+                String::new(),
+            ),
+            (
+                "file.reload".into(),
+                "Recargar desde disco".into(),
+                String::new(),
+            ),
+            (
+                "ws.open".into(),
+                "Abrir carpeta…".into(),
+                "Ctrl+Shift+O".into(),
+            ),
             ("ws.refresh".into(), "Refrescar árbol".into(), String::new()),
-            ("ws.map".into(), "Ver constelación del proyecto".into(), "Ctrl+Shift+M".into()),
-            ("ws.exportSession".into(), "Exportar sesión portable…".into(), ".vela.json".into()),
-            ("ws.importSession".into(), "Importar sesión portable…".into(), String::new()),
-            ("view.explorer".into(), "Ver explorador".into(), String::new()),
-            ("view.search".into(), "Buscar en el proyecto".into(), "Ctrl+Shift+F".into()),
-            ("view.session".into(), "Ver sesión y bitácora".into(), String::new()),
+            (
+                "ws.map".into(),
+                "Ver constelación del proyecto".into(),
+                "Ctrl+Shift+M".into(),
+            ),
+            (
+                "ws.exportSession".into(),
+                "Exportar sesión portable…".into(),
+                ".vela.json".into(),
+            ),
+            (
+                "ws.importSession".into(),
+                "Importar sesión portable…".into(),
+                String::new(),
+            ),
+            (
+                "view.explorer".into(),
+                "Ver explorador".into(),
+                String::new(),
+            ),
+            (
+                "view.search".into(),
+                "Buscar en el proyecto".into(),
+                "Ctrl+Shift+F".into(),
+            ),
+            (
+                "view.session".into(),
+                "Ver sesión y bitácora".into(),
+                String::new(),
+            ),
             ("view.plugins".into(), "Ver plugins".into(), String::new()),
-            ("view.console".into(), "Ver consola".into(), "Ctrl+Shift+J".into()),
-            ("view.references".into(), "Ver referencias y diagnóstico".into(), "Shift+F12".into()),
+            (
+                "view.console".into(),
+                "Ver consola".into(),
+                "Ctrl+Shift+J".into(),
+            ),
+            (
+                "view.references".into(),
+                "Ver referencias y diagnóstico".into(),
+                "Shift+F12".into(),
+            ),
+            (
+                "view.debug".into(),
+                "Ver depurador visual".into(),
+                "F5".into(),
+            ),
+            (
+                "debug.start".into(),
+                "Depurar archivo Python / continuar".into(),
+                "F5".into(),
+            ),
+            (
+                "debug.step_over".into(),
+                "Depurador: siguiente línea".into(),
+                "F10".into(),
+            ),
+            (
+                "debug.step_into".into(),
+                "Depurador: entrar en llamada".into(),
+                "F11".into(),
+            ),
+            (
+                "debug.stop".into(),
+                "Depurador: detener sesión".into(),
+                "Shift+F5".into(),
+            ),
+            (
+                "debug.breakpoint".into(),
+                "Depurador: punto de interrupción en la línea actual".into(),
+                "F9".into(),
+            ),
             ("symbol.goto".into(), "Ir a definición".into(), "F12".into()),
-            ("symbol.refs".into(), "Buscar referencias del símbolo".into(), "Shift+F12".into()),
-            ("symbol.rename".into(), "Renombrar símbolo".into(), "F2".into()),
-            ("symbol.complete".into(), "Completar identificador".into(), "Ctrl+Espacio".into()),
-            ("diag.run".into(), "Diagnóstico: ejecutar cargo check".into(), "Ctrl+Shift+D".into()),
+            (
+                "symbol.refs".into(),
+                "Buscar referencias del símbolo".into(),
+                "Shift+F12".into(),
+            ),
+            (
+                "symbol.rename".into(),
+                "Renombrar símbolo".into(),
+                "F2".into(),
+            ),
+            (
+                "symbol.complete".into(),
+                "Completar identificador".into(),
+                "Ctrl+Espacio".into(),
+            ),
+            (
+                "diag.run".into(),
+                "Diagnóstico: ejecutar cargo check".into(),
+                "Ctrl+Shift+D".into(),
+            ),
             ("view.settings".into(), "Ajustes".into(), "Ctrl+,".into()),
-            ("git.refresh".into(), "Actualizar estado de git".into(), String::new()),
-            ("git.init".into(), "Inicializar repositorio git".into(), String::new()),
-            ("ai.explain".into(), "IA: explicar selección".into(), String::new()),
+            (
+                "git.refresh".into(),
+                "Actualizar estado de git".into(),
+                String::new(),
+            ),
+            (
+                "git.init".into(),
+                "Inicializar repositorio git".into(),
+                String::new(),
+            ),
+            (
+                "ai.explain".into(),
+                "IA: explicar selección".into(),
+                String::new(),
+            ),
             ("ai.tests".into(), "IA: generar tests".into(), String::new()),
-            ("ai.review".into(), "IA: revisar archivo".into(), String::new()),
-            ("ai.commit".into(), "IA: redactar mensaje de commit".into(), String::new()),
-            ("ai.focus".into(), "Abrir colaborador IA".into(), "Ctrl+J".into()),
-            ("perf.auto".into(), "Rendimiento: automático".into(), String::new()),
-            ("perf.brisa".into(), "Rendimiento: Brisa (mínimo)".into(), String::new()),
-            ("perf.marea".into(), "Rendimiento: Marea (equilibrado)".into(), String::new()),
-            ("perf.tormenta".into(), "Rendimiento: Tormenta (máximo)".into(), String::new()),
-            ("notch.toggle".into(), "Mostrar/ocultar Notch".into(), "Ctrl+Shift+N".into()),
+            (
+                "ai.review".into(),
+                "IA: revisar archivo".into(),
+                String::new(),
+            ),
+            (
+                "ai.commit".into(),
+                "IA: redactar mensaje de commit".into(),
+                String::new(),
+            ),
+            (
+                "ai.focus".into(),
+                "Abrir colaborador IA".into(),
+                "Ctrl+J".into(),
+            ),
+            (
+                "perf.auto".into(),
+                "Rendimiento: automático".into(),
+                String::new(),
+            ),
+            (
+                "perf.brisa".into(),
+                "Rendimiento: Brisa (mínimo)".into(),
+                String::new(),
+            ),
+            (
+                "perf.marea".into(),
+                "Rendimiento: Marea (equilibrado)".into(),
+                String::new(),
+            ),
+            (
+                "perf.tormenta".into(),
+                "Rendimiento: Tormenta (máximo)".into(),
+                String::new(),
+            ),
+            (
+                "notch.toggle".into(),
+                "Mostrar/ocultar Notch".into(),
+                "Ctrl+Shift+N".into(),
+            ),
             ("help.about".into(), "Acerca de Vela".into(), String::new()),
             ("app.quit".into(), "Salir de Vela".into(), String::new()),
         ];
@@ -670,12 +965,24 @@ impl VelaApp {
             "file.save" => self.save_active(),
             "file.saveAll" => self.save_all(),
             "file.new" => {
-                let dir = self.active_tab().and_then(|t| t.rel.rsplit_once('/').map(|(d, _)| d.to_string())).unwrap_or_default();
-                self.modal = Some(Modal::NewFile { dir, name: String::new() });
+                let dir = self
+                    .active_tab()
+                    .and_then(|t| t.rel.rsplit_once('/').map(|(d, _)| d.to_string()))
+                    .unwrap_or_default();
+                self.modal = Some(Modal::NewFile {
+                    dir,
+                    name: String::new(),
+                });
             }
             "file.newFolder" => {
-                let dir = self.active_tab().and_then(|t| t.rel.rsplit_once('/').map(|(d, _)| d.to_string())).unwrap_or_default();
-                self.modal = Some(Modal::NewFolder { dir, name: String::new() });
+                let dir = self
+                    .active_tab()
+                    .and_then(|t| t.rel.rsplit_once('/').map(|(d, _)| d.to_string()))
+                    .unwrap_or_default();
+                self.modal = Some(Modal::NewFolder {
+                    dir,
+                    name: String::new(),
+                });
             }
             "file.reload" => {
                 if !self.tabs.is_empty() {
@@ -693,6 +1000,15 @@ impl VelaApp {
             "view.plugins" => self.set_view("plugins"),
             "view.console" => self.set_view("console"),
             "view.references" => self.find_references(),
+            "view.debug" => {
+                self.main_view = MainView::Editor;
+                self.set_view("debug");
+            }
+            "debug.start" => self.actions.push(Action::DebugStart),
+            "debug.step_over" => self.actions.push(Action::DebugStepOver),
+            "debug.step_into" => self.actions.push(Action::DebugStepInto),
+            "debug.stop" => self.actions.push(Action::DebugStop),
+            "debug.breakpoint" => self.actions.push(Action::ToggleBreakpoint(None)),
             "symbol.goto" => self.actions.push(Action::GoToDefinition),
             "symbol.refs" => self.actions.push(Action::FindReferences),
             "symbol.rename" => self.actions.push(Action::RenameSymbol),
@@ -727,15 +1043,22 @@ impl VelaApp {
             "ai.strict_on" => {
                 self.settings.ai.strict_local = true;
                 self.settings_dirty = true;
-                self.toast("Modo Marea estricto activado: solo proveedores locales", ToastKind::Ok);
+                self.toast(
+                    "Modo Marea estricto activado: solo proveedores locales",
+                    ToastKind::Ok,
+                );
             }
             "ai.strict_off" => {
                 self.settings.ai.strict_local = false;
                 self.settings_dirty = true;
-                self.toast("Modo estricto desactivado. Revisa el registro de privacidad.", ToastKind::Warn);
+                self.toast(
+                    "Modo estricto desactivado. Revisa el registro de privacidad.",
+                    ToastKind::Warn,
+                );
             }
             other if other.starts_with("file:") => {
-                self.actions.push(Action::OpenFile(other[5..].to_string(), None));
+                self.actions
+                    .push(Action::OpenFile(other[5..].to_string(), None));
             }
             other if other.starts_with("theme:") => {
                 self.set_palette(&other[6..], ctx);
@@ -780,13 +1103,12 @@ impl VelaApp {
     }
 
     pub fn invoke_plugin(&mut self, pi: usize, ci: usize) {
-        let path = self
-            .active_tab()
-            .map(|t| t.rel.clone())
-            .unwrap_or_default();
+        let path = self.active_tab().map(|t| t.rel.clone()).unwrap_or_default();
         let selection = self.editor.selection.clone();
         let file = self.active_tab().map(|t| t.buffer.clone());
-        let ok = self.plugins.invoke(pi, ci, &path, &selection, file.as_deref());
+        let ok = self
+            .plugins
+            .invoke(pi, ci, &path, &selection, file.as_deref());
         if !ok {
             self.toast("El plugin no respondió", ToastKind::Warn);
         }
@@ -823,7 +1145,9 @@ impl VelaApp {
     }
 
     pub fn save_tab(&mut self, idx: usize) {
-        let Some(tab) = self.tabs.get(idx) else { return };
+        let Some(tab) = self.tabs.get(idx) else {
+            return;
+        };
         let rel = tab.rel.clone();
         let content = tab.buffer.clone();
         match self.ws.write(&rel, &content) {
@@ -879,6 +1203,8 @@ impl VelaApp {
         self.tabs.clear();
         self.active = 0;
         self.notes.clear();
+        self.debugger.stop();
+        self.debugger.load_breakpoints(&path);
         self.ws.open(path.clone(), &self.settings.ignored);
         self.settings.push_recent(&path);
         self.settings_dirty = true;
@@ -903,7 +1229,9 @@ impl VelaApp {
     }
 
     pub fn load_session(&mut self, root: &std::path::Path) {
-        let Some(s) = PortableSession::load(root) else { return };
+        let Some(s) = PortableSession::load(root) else {
+            return;
+        };
         self.notes = s.notes.clone();
         let mut tabs = Vec::new();
         for rel in s.tabs {
@@ -923,7 +1251,9 @@ impl VelaApp {
     }
 
     pub fn save_session(&mut self) {
-        let Some(root) = self.ws.root.clone() else { return };
+        let Some(root) = self.ws.root.clone() else {
+            return;
+        };
         let mut s = PortableSession::new(&self.ws.name, &root.to_string_lossy());
         s.tabs = self.tabs.iter().map(|t| t.rel.clone()).collect();
         s.active = self.active_tab().map(|t| t.rel.clone()).unwrap_or_default();
@@ -935,7 +1265,10 @@ impl VelaApp {
 
     pub fn export_session(&mut self) {
         let Some(root) = self.ws.root.clone() else {
-            self.toast("Abre una carpeta antes de exportar la sesión", ToastKind::Warn);
+            self.toast(
+                "Abre una carpeta antes de exportar la sesión",
+                ToastKind::Warn,
+            );
             return;
         };
         let mut s = PortableSession::new(&self.ws.name, &root.to_string_lossy());
@@ -969,7 +1302,10 @@ impl VelaApp {
             return;
         };
         let Ok(s) = serde_json::from_str::<PortableSession>(&text) else {
-            self.toast("El archivo no es una sesión de Vela válida", ToastKind::Error);
+            self.toast(
+                "El archivo no es una sesión de Vela válida",
+                ToastKind::Error,
+            );
             return;
         };
         let root = PathBuf::from(&s.workspace);
@@ -1018,7 +1354,10 @@ impl VelaApp {
             Ok(()) => {
                 self.tasks_dirty = false;
                 self.toast(
-                    format!("Tareas guardadas en {}", settings::tasks_path(&root).display()),
+                    format!(
+                        "Tareas guardadas en {}",
+                        settings::tasks_path(&root).display()
+                    ),
                     ToastKind::Ok,
                 );
             }
@@ -1033,7 +1372,8 @@ impl VelaApp {
         };
         self.main_view = MainView::Map;
         if self.map.built_for.as_ref() != Some(&root) && !self.map.building {
-            self.map.start(root, self.settings.ignored.clone(), self.perf.max_nodes());
+            self.map
+                .start(root, self.settings.ignored.clone(), self.perf.max_nodes());
         }
     }
 
@@ -1045,11 +1385,15 @@ impl VelaApp {
 
     pub fn send_ai(&mut self, kind: &str, prompt: String, ctx: &Context) {
         if self.ai.streaming {
-            self.toast("Espera a que termine la respuesta actual o deténla", ToastKind::Warn);
+            self.toast(
+                "Espera a que termine la respuesta actual o deténla",
+                ToastKind::Warn,
+            );
             return;
         }
         if self.settings.ai.strict_local && !ai::is_local(&self.settings.ai.base_url) {
-            self.ai.error = Some("Modo Marea estricto activo: la URL del proveedor no es local.".into());
+            self.ai.error =
+                Some("Modo Marea estricto activo: la URL del proveedor no es local.".into());
             return;
         }
         if std::env::var("VELA_API_KEY").is_ok() && self.settings.ai.api_key.is_empty() {
@@ -1063,23 +1407,37 @@ impl VelaApp {
             } else {
                 tab.buffer.clone()
             };
-            context.push_str(&ai::context_block(&tab.rel, &text, self.settings.ai.context_chars));
+            context.push_str(&ai::context_block(
+                &tab.rel,
+                &text,
+                self.settings.ai.context_chars,
+            ));
         }
         for rel in self.ai.context_files.clone() {
             if let Ok(text) = self.ws.read(&rel) {
-                context.push_str(&ai::context_block(&rel, &text, self.settings.ai.context_chars / 2));
+                context.push_str(&ai::context_block(
+                    &rel,
+                    &text,
+                    self.settings.ai.context_chars / 2,
+                ));
             }
         }
         if kind == "commit" {
             if let Some(root) = self.ws.root.clone() {
                 let diff = self.git.diff_all(&root);
                 if !diff.trim().is_empty() {
-                    context.push_str(&format!("Diff actual:\n```diff\n{}\n```\n", ai::truncate_chars(&diff, 8000)));
+                    context.push_str(&format!(
+                        "Diff actual:\n```diff\n{}\n```\n",
+                        ai::truncate_chars(&diff, 8000)
+                    ));
                 }
             }
         }
 
-        let mut msgs: Vec<Msg> = vec![Msg::new(Role::System, self.settings.ai.system_prompt.clone())];
+        let mut msgs: Vec<Msg> = vec![Msg::new(
+            Role::System,
+            self.settings.ai.system_prompt.clone(),
+        )];
         if kind == "chat" {
             let start = self.ai.messages.len().saturating_sub(10);
             for m in &self.ai.messages[start..] {
@@ -1098,7 +1456,9 @@ impl VelaApp {
         match ai::stream(&self.settings.ai, &msgs, kind, ctx.clone()) {
             Ok((rx, cancel, _sent)) => {
                 self.ai.messages.push(Msg::new(Role::User, prompt));
-                self.ai.messages.push(Msg::new(Role::Assistant, String::new()));
+                self.ai
+                    .messages
+                    .push(Msg::new(Role::Assistant, String::new()));
                 self.ai.rx = Some(rx);
                 self.ai.cancel = cancel;
                 self.ai.streaming = true;
@@ -1243,6 +1603,32 @@ impl VelaApp {
         self.plugins.poll();
         self.handle_plugin_events();
 
+        let dp = self.debugger.poll();
+        if dp.snapshot {
+            let file = self.debugger.current_file.clone();
+            let line = self.debugger.current_line;
+            let func = self.debugger.current_func.clone();
+            if !file.is_empty() && line > 0 {
+                self.open_file(file.clone(), Some(line));
+            }
+            self.main_view = MainView::Editor;
+            self.set_view("debug");
+            self.status = format!("Depurador · {file}:{line} · {func}()");
+            ctx.request_repaint();
+        }
+        if let Some(code) = dp.finished {
+            let status = self.debugger.status.clone();
+            self.status = format!("Depurador · {status}");
+            self.toast(
+                format!("Depurador: {status}"),
+                if code == 0 {
+                    ToastKind::Ok
+                } else {
+                    ToastKind::Error
+                },
+            );
+        }
+
         if self.diagnostics.poll() {
             let errors = self.diagnostics.error_count();
             let warnings = self.diagnostics.warning_count();
@@ -1300,6 +1686,7 @@ impl VelaApp {
             || self.ai.streaming
             || self.console.running
             || self.diagnostics.running
+            || self.debugger.is_running()
         {
             ctx.request_repaint_after(Duration::from_millis(120));
         }
@@ -1382,8 +1769,7 @@ impl VelaApp {
                     "tab.next" => {
                         if !self.tabs.is_empty() {
                             self.active = (self.active + 1) % self.tabs.len();
-                            self.editor.pending_scroll_y =
-                                Some(self.tabs[self.active].scroll_y);
+                            self.editor.pending_scroll_y = Some(self.tabs[self.active].scroll_y);
                         }
                     }
                     "sidebar.toggle" => self.sidebar_visible = !self.sidebar_visible,
@@ -1406,6 +1792,11 @@ impl VelaApp {
                     "find.references" => actions.push(Action::FindReferences),
                     "rename.symbol" => actions.push(Action::RenameSymbol),
                     "diagnostics.run" => actions.push(Action::RunDiagnostics),
+                    "debug.start" => actions.push(Action::DebugStart),
+                    "debug.step_over" => actions.push(Action::DebugStepOver),
+                    "debug.step_into" => actions.push(Action::DebugStepInto),
+                    "debug.stop" => actions.push(Action::DebugStop),
+                    "debug.breakpoint" => actions.push(Action::ToggleBreakpoint(None)),
                     "settings" => self.main_view = MainView::Settings,
                     "overlay.close" => close_overlay = true,
                     _ => {}
@@ -1449,7 +1840,9 @@ impl VelaApp {
                                 }
                                 self.toast("Archivo recargado", ToastKind::Ok);
                             }
-                            Err(e) => self.toast(format!("No se pudo recargar: {e}"), ToastKind::Error),
+                            Err(e) => {
+                                self.toast(format!("No se pudo recargar: {e}"), ToastKind::Error)
+                            }
                         }
                     }
                 }
@@ -1472,17 +1865,23 @@ impl VelaApp {
                 Action::OpenWorkspace(p) => self.open_workspace(p),
                 Action::SetView(v) => self.set_view(&v),
                 Action::StartMap => self.start_map_if_needed(),
-                Action::NewFile(dir) => self.modal = Some(Modal::NewFile { dir, name: String::new() }),
+                Action::NewFile(dir) => {
+                    self.modal = Some(Modal::NewFile {
+                        dir,
+                        name: String::new(),
+                    })
+                }
                 Action::NewFolder(dir) => {
-                    self.modal = Some(Modal::NewFolder { dir, name: String::new() })
+                    self.modal = Some(Modal::NewFolder {
+                        dir,
+                        name: String::new(),
+                    })
                 }
                 Action::Rename(rel) => {
                     let name = rel.rsplit('/').next().unwrap_or(&rel).to_string();
                     self.modal = Some(Modal::Rename { rel, name });
                 }
-                Action::Delete(path, is_dir) => {
-                    self.modal = Some(Modal::Delete { path, is_dir })
-                }
+                Action::Delete(path, is_dir) => self.modal = Some(Modal::Delete { path, is_dir }),
                 Action::RunTask(cmd) => {
                     self.set_view("console");
                     if let Some(root) = self.ws.root.clone() {
@@ -1534,6 +1933,19 @@ impl VelaApp {
                 Action::FindReferences => self.find_references(),
                 Action::RenameSymbol => self.start_rename_symbol(),
                 Action::RunDiagnostics => self.run_diagnostics(),
+                Action::DebugStart => self.debug_start(),
+                Action::DebugStepOver => self.debug_step_over(),
+                Action::DebugStepInto => self.debug_step_into(),
+                Action::DebugStop => self.debug_stop(),
+                Action::ToggleBreakpoint(line) => {
+                    if let Some(tab) = self.active_tab() {
+                        let rel = tab.rel.clone();
+                        let line = line.unwrap_or_else(|| tab.line_col().0);
+                        self.toggle_breakpoint_for(&rel, line);
+                    } else {
+                        self.toggle_breakpoint_at_cursor();
+                    }
+                }
             }
         }
     }
@@ -1576,6 +1988,7 @@ impl eframe::App for VelaApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.debugger.stop();
         self.save_settings();
         self.save_session();
         self.plugins.stop_all();

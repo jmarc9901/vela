@@ -194,9 +194,7 @@ impl SymbolIndex {
     }
 
     pub fn is_definition_offset(&self, name: &str, offset: usize) -> bool {
-        self.definitions(name)
-            .iter()
-            .any(|d| d.start == offset)
+        self.definitions(name).iter().any(|d| d.start == offset)
     }
 }
 
@@ -275,8 +273,7 @@ fn tokenize(text: &str, lang: Lang) -> Vec<Token> {
         {
             let q = bytes[i];
             i += 3;
-            while i + 2 < bytes.len()
-                && !(bytes[i] == q && bytes[i + 1] == q && bytes[i + 2] == q)
+            while i + 2 < bytes.len() && !(bytes[i] == q && bytes[i + 1] == q && bytes[i + 2] == q)
             {
                 if bytes[i] == b'\n' {
                     line += 1;
@@ -315,7 +312,9 @@ fn tokenize(text: &str, lang: Lang) -> Vec<Token> {
             while let Some(n) = ident_len_at(bytes, i, false) {
                 i += n;
             }
-            let text = std::str::from_utf8(&bytes[start..i]).unwrap_or("").to_string();
+            let text = std::str::from_utf8(&bytes[start..i])
+                .unwrap_or("")
+                .to_string();
             let col = start - line_start + 1;
             out.push(Token {
                 start,
@@ -403,15 +402,72 @@ pub fn keywords(lang: Lang) -> &'static [&'static str] {
         "try", "while", "with", "yield",
     ];
     const JS: &[&str] = &[
-        "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete",
-        "do", "else", "export", "extends", "false", "finally", "for", "function", "if", "import",
-        "in", "instanceof", "let", "new", "null", "return", "super", "switch", "this", "throw",
-        "true", "try", "typeof", "var", "void", "while", "with", "yield", "async", "await",
+        "break",
+        "case",
+        "catch",
+        "class",
+        "const",
+        "continue",
+        "debugger",
+        "default",
+        "delete",
+        "do",
+        "else",
+        "export",
+        "extends",
+        "false",
+        "finally",
+        "for",
+        "function",
+        "if",
+        "import",
+        "in",
+        "instanceof",
+        "let",
+        "new",
+        "null",
+        "return",
+        "super",
+        "switch",
+        "this",
+        "throw",
+        "true",
+        "try",
+        "typeof",
+        "var",
+        "void",
+        "while",
+        "with",
+        "yield",
+        "async",
+        "await",
     ];
     const GO: &[&str] = &[
-        "break", "case", "chan", "const", "continue", "default", "defer", "else", "fallthrough",
-        "for", "func", "go", "goto", "if", "import", "interface", "map", "package", "range",
-        "return", "select", "struct", "switch", "type", "var",
+        "break",
+        "case",
+        "chan",
+        "const",
+        "continue",
+        "default",
+        "defer",
+        "else",
+        "fallthrough",
+        "for",
+        "func",
+        "go",
+        "goto",
+        "if",
+        "import",
+        "interface",
+        "map",
+        "package",
+        "range",
+        "return",
+        "select",
+        "struct",
+        "switch",
+        "type",
+        "var",
     ];
     match lang {
         Lang::Rust => RUST,

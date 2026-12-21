@@ -1,4 +1,7 @@
-use egui::{Align2, Color32, Context, FontId, Pos2, Rect, Rounding, ScrollArea, Sense, Stroke, TextEdit, Ui, Vec2};
+use egui::{
+    Align2, Color32, Context, FontId, Pos2, Rect, Rounding, ScrollArea, Sense, Stroke, TextEdit,
+    Ui, Vec2,
+};
 
 use crate::app::{Action, MainView, Modal, ToastKind, VelaApp};
 use crate::icons::{paint_icon, Icon};
@@ -24,6 +27,7 @@ pub fn sidebar(app: &mut VelaApp, ctx: &Context) {
                 "session" => session_panel(app, ui, &p),
                 "plugins" => plugins_panel(app, ui, &p),
                 "references" => references_panel(app, ui, &p),
+                "debug" => debug_panel(app, ui, &p),
                 "console" => console_panel(app, ui, &p),
                 _ => explorer(app, ui, &p),
             }
@@ -40,6 +44,7 @@ fn header(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
         "session" => ("Sesión", "bitácora y trabajo abierto"),
         "plugins" => ("Plugins", "procesos externos, permiso explícito"),
         "references" => ("Referencias", "símbolo, usos y diagnóstico"),
+        "debug" => ("Depurador", "traza visual de Python"),
         "console" => ("Consola", "tareas del proyecto"),
         _ => ("Explorador", "tu carpeta de trabajo"),
     };
@@ -103,7 +108,11 @@ fn explorer(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
     }
 
     if app.ws.scanning {
-        ui.label(egui::RichText::new("indexando archivos…").size(10.5).color(p.accent));
+        ui.label(
+            egui::RichText::new("indexando archivos…")
+                .size(10.5)
+                .color(p.accent),
+        );
     }
 
     let visible = app.ws.visible();
@@ -115,10 +124,8 @@ fn explorer(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
             ui.spacing_mut().item_spacing.y = 1.0;
             for node in &visible {
                 let indent = (node.depth as f32 - 1.0).max(0.0) * 13.0;
-                let (rect, resp) = ui.allocate_exact_size(
-                    Vec2::new(ui.available_width(), 21.0),
-                    Sense::click(),
-                );
+                let (rect, resp) =
+                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 21.0), Sense::click());
                 if resp.hovered() {
                     w::hover_rect(ui, rect, p, false);
                 }
@@ -162,10 +169,7 @@ fn explorer(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
                         file_color(p, &node.name),
                     );
                 }
-                let is_active = app
-                    .active_tab()
-                    .map(|t| t.rel == node.rel)
-                    .unwrap_or(false);
+                let is_active = app.active_tab().map(|t| t.rel == node.rel).unwrap_or(false);
                 ui.painter().text(
                     Pos2::new(x + 31.0, rect.center().y),
                     Align2::LEFT_CENTER,
@@ -241,7 +245,12 @@ fn active_dir(app: &VelaApp) -> String {
 
 fn search_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
     if !app.ws.is_open() {
-        w::empty_state(ui, p, "Sin proyecto", "Abre una carpeta para buscar dentro.");
+        w::empty_state(
+            ui,
+            p,
+            "Sin proyecto",
+            "Abre una carpeta para buscar dentro.",
+        );
         return;
     }
     let resp = ui.add(
@@ -292,10 +301,8 @@ fn search_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
         .auto_shrink([false, false])
         .show(ui, |ui| {
             for hit in hits.iter().take(300) {
-                let (rect, resp) = ui.allocate_exact_size(
-                    Vec2::new(ui.available_width(), 32.0),
-                    Sense::click(),
-                );
+                let (rect, resp) =
+                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), Sense::click());
                 if resp.hovered() {
                     w::hover_rect(ui, rect, p, false);
                 }
@@ -332,7 +339,12 @@ fn start_search(app: &mut VelaApp) {
 
 fn session_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
     if !app.ws.is_open() {
-        w::empty_state(ui, p, "Sin sesión", "Abre una carpeta y tu taller quedará guardado en .vela/session.json");
+        w::empty_state(
+            ui,
+            p,
+            "Sin sesión",
+            "Abre una carpeta y tu taller quedará guardado en .vela/session.json",
+        );
         return;
     }
     w::section_label(ui, p, "Bitácora");
@@ -366,10 +378,8 @@ fn session_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
     let mut go: Option<usize> = None;
     let mut close: Option<usize> = None;
     for (i, (rel, name, dirty)) in tabs.iter().enumerate() {
-        let (rect, resp) = ui.allocate_exact_size(
-            Vec2::new(ui.available_width(), 22.0),
-            Sense::click(),
-        );
+        let (rect, resp) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), 22.0), Sense::click());
         if resp.hovered() || i == app.active {
             w::hover_rect(ui, rect, p, i == app.active);
         }
@@ -381,14 +391,20 @@ fn session_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
             if i == app.active { p.accent } else { p.text },
         );
         if *dirty {
-            ui.painter()
-                .circle_filled(Pos2::new(rect.right() - 26.0, rect.center().y), 3.0, p.amber);
+            ui.painter().circle_filled(
+                Pos2::new(rect.right() - 26.0, rect.center().y),
+                3.0,
+                p.amber,
+            );
         }
         let x_rect = Rect::from_center_size(
             Pos2::new(rect.right() - 12.0, rect.center().y),
             Vec2::splat(14.0),
         );
-        if ui.interact(x_rect, resp.id.with("x"), Sense::click()).clicked() {
+        if ui
+            .interact(x_rect, resp.id.with("x"), Sense::click())
+            .clicked()
+        {
             close = Some(i);
         } else {
             let _ = rel;
@@ -424,7 +440,11 @@ fn session_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
                     .size(9.5)
                     .color(p.text_faint),
             );
-            let diff_label = if app.git_show_diff { "Ocultar diff" } else { "Ver diff" };
+            let diff_label = if app.git_show_diff {
+                "Ocultar diff"
+            } else {
+                "Ver diff"
+            };
             if w::ghost_button(ui, p, diff_label).clicked() {
                 app.git_show_diff = !app.git_show_diff;
                 app.refresh_git_diff();
@@ -432,8 +452,17 @@ fn session_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
         }
     });
     if !app.git.repo {
-        ui.label(egui::RichText::new("Esta carpeta no es un repositorio git.").size(10.5).color(p.text_faint));
-        if ui.add(egui::Button::new(egui::RichText::new("Inicializar git").size(10.5))).clicked() {
+        ui.label(
+            egui::RichText::new("Esta carpeta no es un repositorio git.")
+                .size(10.5)
+                .color(p.text_faint),
+        );
+        if ui
+            .add(egui::Button::new(
+                egui::RichText::new("Inicializar git").size(10.5),
+            ))
+            .clicked()
+        {
             app.actions.push(Action::GitInit);
         }
     } else {
@@ -453,10 +482,8 @@ fn session_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
         let mut open: Option<String> = None;
         ScrollArea::vertical().max_height(120.0).show(ui, |ui| {
             for (code, path) in changes.iter().take(80) {
-                let (rect, resp) = ui.allocate_exact_size(
-                    Vec2::new(ui.available_width(), 20.0),
-                    Sense::click(),
-                );
+                let (rect, resp) =
+                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 20.0), Sense::click());
                 if resp.hovered() {
                     w::hover_rect(ui, rect, p, false);
                 }
@@ -493,7 +520,10 @@ fn session_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
             if w::primary_button(ui, p, "Commit").clicked() {
                 commit(app);
             }
-            if ui.add(egui::Button::new(egui::RichText::new("IA").size(10.0))).clicked() {
+            if ui
+                .add(egui::Button::new(egui::RichText::new("IA").size(10.0)))
+                .clicked()
+            {
                 app.actions.push(Action::AskAi("commit"));
             }
         });
@@ -624,11 +654,7 @@ fn plugins_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
     let mut start: Option<usize> = None;
     for (i, d) in app.plugins.discovered.iter().enumerate() {
         let m = &d.manifest;
-        let running = app
-            .plugins
-            .running
-            .iter()
-            .any(|r| r.manifest.id == m.id);
+        let running = app.plugins.running.iter().any(|r| r.manifest.id == m.id);
         let trusted = app.plugins.is_trusted(m, &app.settings);
         egui::Frame::none()
             .fill(p.bg_elev)
@@ -637,7 +663,12 @@ fn plugins_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
             .inner_margin(egui::Margin::symmetric(8.0, 7.0))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(&m.name).size(11.5).strong().color(p.text));
+                    ui.label(
+                        egui::RichText::new(&m.name)
+                            .size(11.5)
+                            .strong()
+                            .color(p.text),
+                    );
                     ui.label(
                         egui::RichText::new(format!("v{}", m.version))
                             .size(9.5)
@@ -706,7 +737,11 @@ fn console_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
                 .color(p.text_faint),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let label = if app.tasks_editing { "Cerrar" } else { "Editar" };
+            let label = if app.tasks_editing {
+                "Cerrar"
+            } else {
+                "Editar"
+            };
             if w::ghost_button(ui, p, label).clicked() {
                 toggle_editor = true;
             }
@@ -841,13 +876,17 @@ fn console_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
         }
         if app.console.running {
             if ui
-                .add(egui::Button::new(egui::RichText::new("Detener").size(10.5).color(p.red)))
+                .add(egui::Button::new(
+                    egui::RichText::new("Detener").size(10.5).color(p.red),
+                ))
                 .clicked()
             {
                 app.console.stop();
             }
         } else if ui
-            .add(egui::Button::new(egui::RichText::new("Ejecutar").size(10.5)))
+            .add(egui::Button::new(
+                egui::RichText::new("Ejecutar").size(10.5),
+            ))
             .clicked()
         {
             run_console(app);
@@ -891,7 +930,10 @@ fn run_console(app: &mut VelaApp) {
         app.console.run(&root, &cmd);
         app.console.input.clear();
     } else {
-        app.toast("Abre una carpeta antes de ejecutar comandos", ToastKind::Warn);
+        app.toast(
+            "Abre una carpeta antes de ejecutar comandos",
+            ToastKind::Warn,
+        );
     }
 }
 
@@ -940,16 +982,8 @@ fn references_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
 
     if let Some(sym) = &symbol {
         ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(sym)
-                    .size(13.5)
-                    .strong()
-                    .color(p.accent),
-            );
-            let kind = defs
-                .first()
-                .map(|d| d.kind.badge())
-                .unwrap_or("uso");
+            ui.label(egui::RichText::new(sym).size(13.5).strong().color(p.accent));
+            let kind = defs.first().map(|d| d.kind.badge()).unwrap_or("uso");
             w::badge(ui, p, kind, p.text, p.bg_input);
         });
         ui.label(
@@ -1028,10 +1062,8 @@ fn references_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
                         .map(|l| truncate(l.trim(), 48))
                         .unwrap_or_default();
                     let is_def = defs.iter().any(|d| d.start == o.start);
-                    let (rect, resp) = ui.allocate_exact_size(
-                        Vec2::new(ui.available_width(), 30.0),
-                        Sense::click(),
-                    );
+                    let (rect, resp) = ui
+                        .allocate_exact_size(Vec2::new(ui.available_width(), 30.0), Sense::click());
                     if resp.hovered() {
                         w::hover_rect(ui, rect, p, false);
                     }
@@ -1086,15 +1118,9 @@ fn references_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
             }
             for d in diagnostics.iter().take(300) {
                 let color = if d.is_error() { p.red } else { p.amber };
-                let short = d
-                    .file
-                    .rsplit(['\\', '/'])
-                    .next()
-                    .unwrap_or(d.file.as_str());
-                let (rect, resp) = ui.allocate_exact_size(
-                    Vec2::new(ui.available_width(), 34.0),
-                    Sense::click(),
-                );
+                let short = d.file.rsplit(['\\', '/']).next().unwrap_or(d.file.as_str());
+                let (rect, resp) =
+                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), Sense::click());
                 if resp.hovered() {
                     w::hover_rect(ui, rect, p, false);
                 }
@@ -1139,5 +1165,398 @@ fn references_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
     }
     if let Some((rel, line)) = open_file {
         app.actions.push(Action::OpenFile(rel, Some(line)));
+    }
+}
+
+fn debug_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
+    let active = app.debugger.active;
+    let paused = app.debugger.paused;
+    let running = active && !paused;
+    let target = app.debugger.target.clone();
+    let status = app.debugger.status.clone();
+    let cur_file = app.debugger.current_file.clone();
+    let cur_line = app.debugger.current_line;
+    let cur_func = app.debugger.current_func.clone();
+    let exception = app.debugger.exception.clone();
+    let locals = app.debugger.locals.clone();
+    let changed = app.debugger.changed.clone();
+    let stack = app.debugger.stack.clone();
+    let trace = app.debugger.trace.clone();
+    let output = app.debugger.output.clone();
+    let active_rel = app.active_tab().map(|t| t.rel.clone()).unwrap_or_default();
+    let active_name = app.active_tab().map(|t| t.name.clone()).unwrap_or_default();
+    let is_python = app
+        .active_tab()
+        .map(|t| t.lang == crate::syntax::Lang::Python)
+        .unwrap_or(false);
+    let bps = app.debugger.breakpoints_for(&active_rel);
+    let mut jump: Option<(String, usize)> = None;
+    let mut remove_bp: Option<usize> = None;
+    let mut copy: Option<String> = None;
+
+    ScrollArea::vertical()
+        .id_salt("vela-debug-scroll")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                if !active {
+                    let label = if is_python {
+                        "Depurar (F5)"
+                    } else {
+                        "Depurar Python (F5)"
+                    };
+                    if w::primary_button(ui, p, label).clicked() {
+                        app.actions.push(Action::DebugStart);
+                    }
+                } else if paused {
+                    if w::primary_button(ui, p, "Continuar (F5)").clicked() {
+                        app.actions.push(Action::DebugStart);
+                    }
+                    if w::ghost_button(ui, p, "Paso (F10)").clicked() {
+                        app.actions.push(Action::DebugStepOver);
+                    }
+                    if w::ghost_button(ui, p, "Entrar (F11)").clicked() {
+                        app.actions.push(Action::DebugStepInto);
+                    }
+                    if w::ghost_button(ui, p, "Detener").clicked() {
+                        app.actions.push(Action::DebugStop);
+                    }
+                } else {
+                    ui.spinner();
+                    ui.label(egui::RichText::new("ejecutando…").size(10.5).color(p.accent));
+                    if w::ghost_button(ui, p, "Detener").clicked() {
+                        app.actions.push(Action::DebugStop);
+                    }
+                }
+            });
+
+            if active || !trace.is_empty() {
+                ui.add_space(5.0);
+                ui.horizontal_wrapped(|ui| {
+                    let (badge, color) = if running {
+                        ("EN EJECUCIÓN", p.accent)
+                    } else if paused {
+                        ("EN PAUSA", p.amber)
+                    } else {
+                        ("FINALIZADA", p.text_faint)
+                    };
+                    w::badge(ui, p, badge, color, p.bg_input);
+                    ui.label(egui::RichText::new(&status).size(9.5).color(p.text_faint));
+                });
+                if !target.is_empty() {
+                    ui.label(
+                        egui::RichText::new(format!("Objetivo · {target}"))
+                            .size(9.5)
+                            .color(p.text_faint),
+                    );
+                }
+                if cur_line > 0 {
+                    let loc = format!("{}:{} · {}()", cur_file, cur_line, cur_func);
+                    let resp = ui
+                        .add(
+                            egui::Label::new(
+                                egui::RichText::new(loc)
+                                    .monospace()
+                                    .size(10.0)
+                                    .color(p.accent),
+                            )
+                            .sense(Sense::click()),
+                        )
+                        .on_hover_text("Ir a la línea pausada");
+                    if resp.clicked() {
+                        jump = Some((cur_file.clone(), cur_line));
+                    }
+                }
+                if let Some(exc) = &exception {
+                    ui.add_space(3.0);
+                    egui::Frame::none()
+                        .fill(Color32::from_rgba_unmultiplied(220, 80, 80, 26))
+                        .rounding(Rounding::same(4.0))
+                        .inner_margin(egui::Margin::symmetric(7.0, 5.0))
+                        .show(ui, |ui| {
+                            ui.label(
+                                egui::RichText::new("EXCEPCIÓN")
+                                    .size(8.5)
+                                    .strong()
+                                    .color(p.red),
+                            );
+                            ui.label(
+                                egui::RichText::new(exc)
+                                    .monospace()
+                                    .size(9.5)
+                                    .color(p.red),
+                            );
+                        });
+                }
+            } else if !is_python || active_rel.is_empty() {
+                ui.add_space(5.0);
+                ui.label(
+                    egui::RichText::new(
+                        "Abre un archivo Python (.py) y pulsa F5. El depurador usa sys.settrace y muestra cada paso, la pila, las variables y la salida.",
+                    )
+                    .size(10.0)
+                    .color(p.text_faint),
+                );
+                ui.add_space(2.0);
+                ui.label(
+                    egui::RichText::new(
+                        "Rust y otros lenguajes siguen usando cargo check (Ctrl+Shift+D) y la consola de tareas.",
+                    )
+                    .size(9.5)
+                    .color(p.text_faint),
+                );
+            } else {
+                ui.add_space(5.0);
+                ui.label(
+                    egui::RichText::new(format!(
+                        "Listo para depurar {active_name}. Pulsa F5; F9 marca un punto de interrupción y F10 avanza línea a línea."
+                    ))
+                    .size(10.0)
+                    .color(p.text_faint),
+                );
+                ui.add_space(2.0);
+                ui.label(
+                    egui::RichText::new(
+                        "El programa no lee de stdin durante la sesión; su salida aparece en la pestaña de salida.",
+                    )
+                    .size(9.0)
+                    .color(p.text_faint),
+                );
+            }
+
+            ui.add_space(6.0);
+            w::separator(ui, p);
+            ui.add_space(4.0);
+            w::section_label(ui, p, "Puntos de interrupción");
+            if active_rel.is_empty() {
+                ui.label(
+                    egui::RichText::new("Sin archivo activo.")
+                        .size(10.0)
+                        .color(p.text_faint),
+                );
+            } else {
+                ui.label(
+                    egui::RichText::new(format!("{} · F9 o clic en el margen", active_name))
+                        .size(9.5)
+                        .color(p.text_faint),
+                );
+                if bps.is_empty() {
+                    ui.label(
+                        egui::RichText::new("Ninguno en este archivo.")
+                            .size(10.0)
+                            .color(p.text_muted),
+                    );
+                }
+                for line in &bps {
+                    ui.horizontal(|ui| {
+                        let resp = ui
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new(format!("● Ln {line}"))
+                                        .monospace()
+                                        .size(10.0)
+                                        .color(p.red),
+                                )
+                                .frame(false),
+                            )
+                            .on_hover_text("Ir a la línea");
+                        if resp.clicked() {
+                            jump = Some((active_rel.clone(), *line));
+                        }
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new("×").size(11.0).color(p.text_faint),
+                                )
+                                .frame(false),
+                            )
+                            .on_hover_text("Quitar punto de interrupción")
+                            .clicked()
+                        {
+                            remove_bp = Some(*line);
+                        }
+                    });
+                }
+            }
+
+            if !stack.is_empty() {
+                ui.add_space(6.0);
+                w::section_label(ui, p, "Pila de llamadas");
+                for f in stack.iter().rev() {
+                    let (rect, resp) = ui.allocate_exact_size(
+                        Vec2::new(ui.available_width(), 24.0),
+                        Sense::click(),
+                    );
+                    if resp.hovered() {
+                        w::hover_rect(ui, rect, p, false);
+                    }
+                    let painter = ui.painter();
+                    painter.text(
+                        rect.left_top() + Vec2::new(7.0, 5.0),
+                        Align2::LEFT_TOP,
+                        truncate(&format!("{}() · {}:{}", f.func, f.file, f.line), 44),
+                        FontId::monospace(9.8),
+                        if f.line == cur_line && f.file == cur_file {
+                            p.accent
+                        } else {
+                            p.text_muted
+                        },
+                    );
+                    if resp.clicked() {
+                        jump = Some((f.file.clone(), f.line));
+                    }
+                }
+            }
+
+            if paused || !locals.is_empty() {
+                ui.add_space(6.0);
+                w::section_label(
+                    ui,
+                    p,
+                    &format!("Variables locales · {}", locals.len()),
+                );
+                if locals.is_empty() {
+                    ui.label(
+                        egui::RichText::new("Sin variables locales en este ámbito.")
+                            .size(10.0)
+                            .color(p.text_faint),
+                    );
+                }
+                for (name, value) in &locals {
+                    let is_changed = changed.iter().any(|c| c == name);
+                    let (rect, resp) = ui.allocate_exact_size(
+                        Vec2::new(ui.available_width(), 25.0),
+                        Sense::click(),
+                    );
+                    if resp.hovered() {
+                        w::hover_rect(ui, rect, p, false);
+                    }
+                    let painter = ui.painter();
+                    let shown_name = if is_changed {
+                        format!("★ {name}")
+                    } else {
+                        name.clone()
+                    };
+                    painter.text(
+                        rect.left_top() + Vec2::new(7.0, 5.0),
+                        Align2::LEFT_TOP,
+                        truncate(&shown_name, 14),
+                        FontId::monospace(10.0),
+                        if is_changed { p.accent } else { p.text_muted },
+                    );
+                    painter.text(
+                        rect.left_top() + Vec2::new(118.0, 5.0),
+                        Align2::LEFT_TOP,
+                        truncate(value, 26),
+                        FontId::monospace(10.0),
+                        p.text,
+                    );
+                    if resp
+                        .on_hover_text(format!("{name} = {value}\nClic para copiar"))
+                        .clicked()
+                    {
+                        copy = Some(format!("{name} = {value}"));
+                    }
+                }
+            }
+
+            if !trace.is_empty() {
+                ui.add_space(6.0);
+                w::section_label(ui, p, "Traza de ejecución · más reciente arriba");
+                for e in trace.iter().rev().take(120) {
+                    let color = match e.reason.as_str() {
+                        "breakpoint" => p.amber,
+                        "exception" => p.red,
+                        "step" | "next" => p.accent,
+                        _ => p.text_muted,
+                    };
+                    let (rect, resp) = ui.allocate_exact_size(
+                        Vec2::new(ui.available_width(), 34.0),
+                        Sense::click(),
+                    );
+                    if resp.hovered() {
+                        w::hover_rect(ui, rect, p, false);
+                    }
+                    let painter = ui.painter();
+                    painter.text(
+                        rect.left_top() + Vec2::new(7.0, 4.0),
+                        Align2::LEFT_TOP,
+                        truncate(
+                            &format!(
+                                "#{} {}:{} · {}()",
+                                e.seq, e.file, e.line, e.func
+                            ),
+                            50,
+                        ),
+                        FontId::monospace(9.6),
+                        color,
+                    );
+                    let detail = if let Some(exc) = &e.exception {
+                        format!("⚠ {exc}")
+                    } else if e.summary.is_empty() {
+                        debug_reason_label(&e.reason).to_string()
+                    } else {
+                        format!("{} · {}", debug_reason_label(&e.reason), e.summary)
+                    };
+                    painter.text(
+                        rect.left_top() + Vec2::new(7.0, 18.0),
+                        Align2::LEFT_TOP,
+                        truncate(&detail, 54),
+                        FontId::proportional(9.8),
+                        if e.reason == "exception" {
+                            p.red
+                        } else {
+                            p.text_muted
+                        },
+                    );
+                    if resp
+                        .on_hover_text("Clic para ir a esta línea")
+                        .clicked()
+                    {
+                        jump = Some((e.file.clone(), e.line));
+                    }
+                }
+            }
+
+            if !output.is_empty() {
+                ui.add_space(6.0);
+                w::section_label(ui, p, "Salida del programa");
+                for line in output.iter().rev().take(80).rev() {
+                    let is_error = line.text.contains("Traceback")
+                        || line.text.contains("Error")
+                        || line.text.contains("Exception");
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(&line.text)
+                                .monospace()
+                                .size(9.4)
+                                .color(if is_error { p.red } else { p.text_muted }),
+                        )
+                        .wrap(),
+                    );
+                }
+            }
+        });
+
+    if let Some((file, line)) = jump {
+        app.actions.push(Action::OpenFile(file, Some(line)));
+        app.main_view = MainView::Editor;
+    }
+    if let Some(line) = remove_bp {
+        app.toggle_breakpoint_for(&active_rel, line);
+    }
+    if let Some(text) = copy {
+        ui.ctx().copy_text(text);
+        app.toast("Variable copiada al portapapeles", ToastKind::Ok);
+    }
+}
+
+fn debug_reason_label(reason: &str) -> &'static str {
+    match reason {
+        "breakpoint" => "punto de interrupción",
+        "exception" => "excepción",
+        "next" => "siguiente",
+        "step" => "paso",
+        _ => "pausa",
     }
 }

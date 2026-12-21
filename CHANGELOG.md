@@ -3,11 +3,20 @@
 Todas las versiones notables de Vela. Formato basado en Keep a Changelog; versionado
 semántico mientras el proyecto lo permita.
 
-## [No publicado] — 2026-12-21
+## [0.2.0] — 2026-12-21
 
-Navegación de código, diagnósticos básicos y flujos de trabajo editables sin tocar el código oficial.
+Depurador visual de Python, navegación de código, diagnósticos básicos y flujos de trabajo editables sin tocar el código oficial.
 
 ### Añadido
+
+- **Depurador visual de Python** (`src/debugger.rs`): lanza el archivo activo con un trazador
+  `sys.settrace` embebido y muestra en el panel Depurador la línea actual, la pila de llamadas,
+  las variables locales (con `★` en las que cambiaron respecto al paso anterior), una traza
+  clicable y la salida del programa. Controles: iniciar/continuar (`F5`), siguiente línea (`F10`),
+  entrar en la llamada (`F11`), detener (`Shift+F5`) y alternar punto de interrupción (`F9` o clic
+  en la canaleta). La canaleta resalta la línea en pausa y los puntos de interrupción; los puntos
+  se guardan por proyecto en `.vela/breakpoints.json`. La salida del programa va por un canal
+  separado del protocolo JSON, con consola oculta en Windows.
 
 - Índice de símbolos tolerante por archivo activo (`src/symbols.rs`): detecta definiciones y usos
   en Rust, Python, JavaScript/TypeScript y Go, ignorando comentarios, cadenas, palabras clave y
@@ -27,6 +36,9 @@ Navegación de código, diagnósticos básicos y flujos de trabajo editables sin
 
 ### Cambiado
 
+- Versión `0.2.0`; metadatos del paquete corregidos para apuntar a `jmarc9901/vela`.
+- CI se ejecuta en `master`, `main` y pull requests; el formato se aplica a todo `src/`.
+- Release empaquetado con `CHANGELOG.md` y sumas SHA-256 para Windows x64 y Linux x64.
 - El editor convierte correctamente índices de carácter de egui a bytes al mover cursor, saltar a
   diagnósticos y seleccionar texto; evita cortes en identificadores Unicode.
 - La consola recibe los atajos globales desde la tabla de `shortcuts.rs`.
@@ -46,6 +58,10 @@ Navegación de código, diagnósticos básicos y flujos de trabajo editables sin
   módulos externos ni ámbitos.
 - Los diagnósticos cubren Rust mediante `cargo check`; otros lenguajes aún no tienen motor.
 - El completado es léxico y local al archivo activo.
+- El depurador visual cubre Python (requiere Python 3 en el `PATH` o `VELA_PYTHON`); Rust y
+  JavaScript/TypeScript aún no tienen depurador nativo. Durante la sesión el programa no debe
+  leer de `stdin`; las excepciones pausan cuando se avanza paso a paso.
+- El CI emite avisos de clippy en módulos heredados; no se bloquea el merge por avisos.
 
 ---
 

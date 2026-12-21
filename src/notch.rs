@@ -66,10 +66,7 @@ pub fn show(ctx: &egui::Context, data: NotchData, p: Palette) -> bool {
 
                 // vela
                 painter.line_segment(
-                    [
-                        Pos2::new(x, cy - 10.0),
-                        Pos2::new(x, cy + 10.0),
-                    ],
+                    [Pos2::new(x, cy - 10.0), Pos2::new(x, cy + 10.0)],
                     Stroke::new(1.5, palette.accent),
                 );
                 painter.add(egui::Shape::convex_polygon(
@@ -83,19 +80,24 @@ pub fn show(ctx: &egui::Context, data: NotchData, p: Palette) -> bool {
                 ));
                 x += 18.0;
 
-                let label = |painter: &egui::Painter, at: f32, text: String, color: Color32, size: f32| {
-                    painter.text(
-                        Pos2::new(at, cy),
-                        egui::Align2::LEFT_CENTER,
-                        text,
-                        FontId::proportional(size),
-                        color,
-                    )
-                };
+                let label =
+                    |painter: &egui::Painter, at: f32, text: String, color: Color32, size: f32| {
+                        painter.text(
+                            Pos2::new(at, cy),
+                            egui::Align2::LEFT_CENTER,
+                            text,
+                            FontId::proportional(size),
+                            color,
+                        )
+                    };
 
                 label(painter, x, data.workspace.clone(), palette.text, 12.0);
                 x += painter
-                    .layout_no_wrap(data.workspace.clone(), FontId::proportional(12.0), palette.text)
+                    .layout_no_wrap(
+                        data.workspace.clone(),
+                        FontId::proportional(12.0),
+                        palette.text,
+                    )
                     .size()
                     .x
                     + 18.0;
@@ -106,7 +108,11 @@ pub fn show(ctx: &egui::Context, data: NotchData, p: Palette) -> bool {
                     painter.circle_filled(Pos2::new(d.x - 2.0, d.y - 1.0), 1.4, palette.blue);
                     painter.circle_filled(Pos2::new(d.x + 2.0, d.y + 1.0), 1.4, palette.blue);
                     x += 14.0;
-                    let branch = if data.branch.is_empty() { "sin repo".to_string() } else { data.branch.clone() };
+                    let branch = if data.branch.is_empty() {
+                        "sin repo".to_string()
+                    } else {
+                        data.branch.clone()
+                    };
                     label(painter, x, branch.clone(), palette.text_muted, 11.0);
                     x += painter
                         .layout_no_wrap(branch, FontId::proportional(11.0), palette.text_muted)
@@ -114,17 +120,20 @@ pub fn show(ctx: &egui::Context, data: NotchData, p: Palette) -> bool {
                         .x
                         + 14.0;
                     if data.changes > 0 {
-                        label(painter, x, format!("{} cambios", data.changes), palette.amber, 10.5);
+                        label(
+                            painter,
+                            x,
+                            format!("{} cambios", data.changes),
+                            palette.amber,
+                            10.5,
+                        );
                         x += 76.0;
                     }
                 }
 
                 // separador
                 painter.line_segment(
-                    [
-                        Pos2::new(x, cy - 9.0),
-                        Pos2::new(x, cy + 9.0),
-                    ],
+                    [Pos2::new(x, cy - 9.0), Pos2::new(x, cy + 9.0)],
                     Stroke::new(1.0, palette.line_soft),
                 );
                 x += 14.0;
@@ -143,7 +152,11 @@ pub fn show(ctx: &egui::Context, data: NotchData, p: Palette) -> bool {
                 let right = rect.right() - 18.0;
                 let mut rx = right;
                 let mode_text = format!("{} · {:.0} fps", data.mode, data.fps);
-                let galley = painter.layout_no_wrap(mode_text.clone(), FontId::proportional(10.0), palette.text_faint);
+                let galley = painter.layout_no_wrap(
+                    mode_text.clone(),
+                    FontId::proportional(10.0),
+                    palette.text_faint,
+                );
                 rx -= galley.size().x;
                 painter.text(
                     Pos2::new(rx, cy),
@@ -153,7 +166,11 @@ pub fn show(ctx: &egui::Context, data: NotchData, p: Palette) -> bool {
                     palette.text_faint,
                 );
                 rx -= 16.0;
-                let saved_color = if data.saved { palette.green } else { palette.amber };
+                let saved_color = if data.saved {
+                    palette.green
+                } else {
+                    palette.amber
+                };
                 painter.circle_filled(Pos2::new(rx, cy), 3.2, saved_color);
 
                 let resp = ui.interact(
@@ -173,7 +190,8 @@ pub fn show(ctx: &egui::Context, data: NotchData, p: Palette) -> bool {
                     closed_flag.store(true, std::sync::atomic::Ordering::Relaxed);
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
-                ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(500));
             });
     });
 

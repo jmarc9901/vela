@@ -4,6 +4,7 @@ mod ai;
 mod app;
 mod console;
 mod constellation;
+mod debugger;
 mod diagnostics;
 mod editor;
 mod git;
@@ -37,7 +38,11 @@ fn app_icon() -> egui::IconData {
             // triángulo-vela
             let fx = x as f32 / w as f32;
             let fy = y as f32 / h as f32;
-            let inside = fx > 0.24 && fx < 0.78 && fy > 0.18 && fy < 0.82 && (fx - 0.24) < (0.82 - fy) * 0.95;
+            let inside = fx > 0.24
+                && fx < 0.78
+                && fy > 0.18
+                && fy < 0.82
+                && (fx - 0.24) < (0.82 - fy) * 0.95;
             if inside {
                 c = (10, 26, 32);
             }
@@ -62,7 +67,11 @@ fn app_icon() -> egui::IconData {
             rgba[i + 3] = 255;
         }
     }
-    egui::IconData { rgba, width: w as u32, height: h as u32 }
+    egui::IconData {
+        rgba,
+        width: w as u32,
+        height: h as u32,
+    }
 }
 
 fn main() -> eframe::Result<()> {

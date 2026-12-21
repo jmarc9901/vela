@@ -502,12 +502,7 @@ fn author(ui: &mut Ui, p: &Palette) {
                 let (rect, _) = ui.allocate_exact_size(Vec2::splat(42.0), Sense::hover());
                 let painter = ui.painter();
                 painter.rect_filled(rect, egui::Rounding::same(10.0), p.bg_input);
-                paint_icon(
-                    painter,
-                    Icon::Constellation,
-                    rect.shrink(7.0),
-                    p.accent,
-                );
+                paint_icon(painter, Icon::Constellation, rect.shrink(7.0), p.accent);
                 ui.add_space(8.0);
                 ui.vertical(|ui| {
                     ui.label(RichText::new("Vela").size(15.0).strong().color(p.text));
@@ -528,12 +523,8 @@ fn author(ui: &mut Ui, p: &Palette) {
             });
             ui.add_space(6.0);
             let link = ui.add(
-                egui::Label::new(
-                    RichText::new(LINK)
-                        .size(10.5)
-                        .color(p.blue),
-                )
-                .sense(Sense::click()),
+                egui::Label::new(RichText::new(LINK).size(10.5).color(p.blue))
+                    .sense(Sense::click()),
             );
             if link.clicked() {
                 settings::open_external(LINK);

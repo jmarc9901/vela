@@ -320,9 +320,18 @@ pub fn load_tasks(root: &std::path::Path) -> Vec<TaskPreset> {
         .and_then(|t| serde_json::from_str::<Vec<TaskPreset>>(&t).ok())
         .unwrap_or_else(|| {
             vec![
-                TaskPreset { name: "Compilar".into(), cmd: "cargo build".into() },
-                TaskPreset { name: "Probar".into(), cmd: "cargo test".into() },
-                TaskPreset { name: "Formatear".into(), cmd: "cargo fmt".into() },
+                TaskPreset {
+                    name: "Compilar".into(),
+                    cmd: "cargo build".into(),
+                },
+                TaskPreset {
+                    name: "Probar".into(),
+                    cmd: "cargo test".into(),
+                },
+                TaskPreset {
+                    name: "Formatear".into(),
+                    cmd: "cargo fmt".into(),
+                },
             ]
         })
 }
@@ -331,17 +340,19 @@ pub fn load_tasks(root: &std::path::Path) -> Vec<TaskPreset> {
 pub fn save_tasks(root: &std::path::Path, tasks: &[TaskPreset]) -> Result<(), String> {
     let path = tasks_path(root);
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("No se pudo crear {}: {e}", dir.display()))?;
+        std::fs::create_dir_all(dir)
+            .map_err(|e| format!("No se pudo crear {}: {e}", dir.display()))?;
     }
     let text = serde_json::to_string_pretty(tasks)
         .map_err(|e| format!("No se pudieron serializar las tareas: {e}"))?;
-    std::fs::write(&path, text)
-        .map_err(|e| format!("No se pudo escribir {}: {e}", path.display()))
+    std::fs::write(&path, text).map_err(|e| format!("No se pudo escribir {}: {e}", path.display()))
 }
 
 pub fn open_external(url: &str) {
     #[cfg(target_os = "windows")]
-    let _ = std::process::Command::new("cmd").args(["/C", "start", "", url]).spawn();
+    let _ = std::process::Command::new("cmd")
+        .args(["/C", "start", "", url])
+        .spawn();
     #[cfg(target_os = "macos")]
     let _ = std::process::Command::new("open").arg(url).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]

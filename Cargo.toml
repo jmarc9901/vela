@@ -1,13 +1,13 @@
 [package]
 name = "vela-ide"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.78"
-description = "Vela: IDE nativo, local-first, con constelación de proyecto y privacidad visible."
+description = "Vela: IDE nativo, local-first, con depurador visual de Python y privacidad visible."
 authors = ["Juan Marcos Bravo Medina (JMarc) <https://linktr.ee/iam_jmarc>"]
 license = "MIT"
-repository = "https://github.com/iam-jmarc/vela"
-homepage = "https://linktr.ee/iam_jmarc"
+repository = "https://github.com/jmarc9901/vela"
+homepage = "https://github.com/jmarc9901/vela"
 keywords = ["ide", "editor", "rust", "egui", "local-first"]
 categories = ["development-tools", "gui"]
 

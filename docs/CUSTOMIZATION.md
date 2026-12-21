@@ -137,7 +137,24 @@ líneas.
 Consejo: un preset por tarea real del proyecto. Si necesitas condicionales complejos, escribe
 un script y llama al script.
 
-## 4. Sesión portable
+## 4. Puntos de interrupción
+
+`<proyecto>/.vela/breakpoints.json` guarda las líneas marcadas por archivo relativo:
+
+```json
+{
+  "src/app.py": [12, 28, 41],
+  "tools/importar.py": [7]
+}
+```
+
+Lo normal es alternarlos con `F9` en la línea actual o haciendo clic en la canaleta del editor;
+Vela reescribe el archivo al instante y lo recarga al abrir el proyecto. Si editas el JSON con la
+aplicación cerrada, usa líneas 1-based y rutas relativas con `/` (las `\` también se toleran al
+leer). Un archivo sin líneas se puede omitir. Este archivo solo afecta al depurador visual; no
+ejecuta código ni cambia atajos.
+
+## 5. Sesión portable
 
 `<proyecto>/.vela/session.json` guarda el taller: pestañas abiertas, archivo activo, notas.
 
@@ -161,12 +178,12 @@ proyecto, así que la sesión funciona aunque el proyecto esté en otra carpeta.
 Si quieres una sesión para otra persona, escribe `notes` con lo que necesita saber y comparte
 el archivo. Es texto legible, no un binario.
 
-## 5. Plugins
+## 6. Plugins
 
 Ver [`PLUGINS.md`](PLUGINS.md). Van en `%APPDATA%\Vela\plugins\` o
 `<proyecto>/.vela/plugins/`, con manifiesto y permisos explícitos.
 
-## 6. Lo que no se puede personalizar (a propósito)
+## 7. Lo que no se puede personalizar (a propósito)
 
 - Los permisos de un plugin desde el plugin. Solo el usuario los concede.
 - El destino del ledger. Siempre local.

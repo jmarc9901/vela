@@ -141,10 +141,7 @@ impl DiagnosticState {
 /// Reconoce líneas del estilo
 /// `src/main.rs:12:5: error[E0425]: cannot find value ...`
 fn parse_line(line: &str) -> Option<Diagnostic> {
-    let re = regex::Regex::new(
-        r"^(.+):(\d+):(\d+): (error|warning)(?:\[[^\]]*\])?: (.*)$",
-    )
-    .ok()?;
+    let re = regex::Regex::new(r"^(.+):(\d+):(\d+): (error|warning)(?:\[[^\]]*\])?: (.*)$").ok()?;
     let caps = re.captures(line.trim())?;
     let file = caps.get(1)?.as_str().to_string();
     let line_no = caps.get(2)?.as_str().parse().ok()?;

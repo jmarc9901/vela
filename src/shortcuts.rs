@@ -125,6 +125,31 @@ pub const DEFS: &[ShortcutDef] = &[
         default: "Ctrl+Shift+D",
     },
     ShortcutDef {
+        id: "debug.start",
+        label: "Depurar / continuar",
+        default: "F5",
+    },
+    ShortcutDef {
+        id: "debug.step_over",
+        label: "Depurador: siguiente línea",
+        default: "F10",
+    },
+    ShortcutDef {
+        id: "debug.step_into",
+        label: "Depurador: entrar en llamada",
+        default: "F11",
+    },
+    ShortcutDef {
+        id: "debug.stop",
+        label: "Depurador: detener",
+        default: "Shift+F5",
+    },
+    ShortcutDef {
+        id: "debug.breakpoint",
+        label: "Depurador: alternar punto de interrupción",
+        default: "F9",
+    },
+    ShortcutDef {
         id: "settings",
         label: "Ajustes",
         default: "Ctrl+,",
@@ -196,9 +221,7 @@ fn is_safe_bare(key: Key) -> bool {
         return true;
     }
     let name = key.name();
-    name.len() > 1
-        && name.starts_with('F')
-        && name[1..].chars().all(|c| c.is_ascii_digit())
+    name.len() > 1 && name.starts_with('F') && name[1..].chars().all(|c| c.is_ascii_digit())
 }
 
 #[cfg(test)]

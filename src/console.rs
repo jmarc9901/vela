@@ -57,7 +57,10 @@ impl ConsoleState {
     }
 
     pub fn push(&mut self, text: &str, err: bool) {
-        self.lines.push(ConsoleLine { text: text.to_string(), err });
+        self.lines.push(ConsoleLine {
+            text: text.to_string(),
+            err,
+        });
         if self.lines.len() > 4000 {
             self.lines.drain(0..1000);
         }
@@ -111,7 +114,10 @@ impl ConsoleState {
                         for line in reader.lines().map_while(Result::ok) {
                             let clean = strip_ansi(&line);
                             if !clean.trim().is_empty() {
-                                let _ = tx.send(ConsoleLine { text: clean, err: false });
+                                let _ = tx.send(ConsoleLine {
+                                    text: clean,
+                                    err: false,
+                                });
                             }
                         }
                     });
@@ -123,7 +129,10 @@ impl ConsoleState {
                         for line in reader.lines().map_while(Result::ok) {
                             let clean = strip_ansi(&line);
                             if !clean.trim().is_empty() {
-                                let _ = tx.send(ConsoleLine { text: clean, err: true });
+                                let _ = tx.send(ConsoleLine {
+                                    text: clean,
+                                    err: true,
+                                });
                             }
                         }
                     });
@@ -184,7 +193,9 @@ impl ConsoleState {
     }
 
     pub fn elapsed(&self) -> Option<std::time::Duration> {
-        self.started_at.filter(|_| self.running).map(|t| t.elapsed())
+        self.started_at
+            .filter(|_| self.running)
+            .map(|t| t.elapsed())
     }
 }
 

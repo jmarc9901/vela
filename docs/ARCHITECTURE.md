@@ -11,8 +11,8 @@ local. El binario abre una ventana con `eframe`/`egui` y dibuja todo con la GPU 
 │ app.rs         estado, acciones, atajos, persistencia     │
 │ ui/            dibujo de paneles, paletas, modales        │
 ├──────────────────────────────────────────────────────────┤
-│ editor, syntax, symbols, diagnostics, workspace, git,     │
-│ console, ai, constellation, plugins, perf, notch,         │
+│ editor, syntax, symbols, diagnostics, debugger, workspace, │
+│ git, console, ai, constellation, plugins, perf, notch,     │
 │ theme, settings, shortcuts, logging                        │
 └──────────────────────────────────────────────────────────┘
 ```
@@ -62,7 +62,8 @@ foco no dispara comandos globales.
 ### `ui/`
 - `mod.rs`: barra superior, rail lateral, pestañas, migas de pan, bienvenida, mapa, paletas,
   modales (commit, plugin, renombrar, borrar, about), toasts y barra de estado.
-- `sidebar.rs`: explorador, búsqueda, sesión portable, plugins y consola.
+- `ui/sidebar.rs`: explorador, búsqueda, sesión portable, plugins, consola, referencias y
+  depurador visual.
 - `dock.rs`: chat de IA y libro de privacidad.
 - `settings.rs`: vista de ajustes por secciones.
 
@@ -104,6 +105,24 @@ para no gastar presupuesto.
 Lanza `cargo check --message-format=short --quiet` en un hilo aparte y parsea los diagnósticos a
 filas con severidad, archivo, línea, columna y mensaje. La UI los muestra en el panel Referencias
 y permite saltar a la ubicación; se cancela o reinicia si cambia el proyecto.
+
+### `debugger.rs`
+Depurador visual de Python sin DAP ni bibliotecas externas. Lanza `python -u -X utf8 -c <trazador>`
+con el archivo objetivo y un entorno con la raíz del proyecto y los puntos de interrupción
+(`VELA_DEBUG_BP`). El trazador embebido usa `sys.settrace` y `runpy.run_path`, filtra archivos
+fuera del proyecto, y en cada pausa emite una instantánea JSON (motivo, archivo relativo, línea,
+función, locales serializados de forma segura y pila) por el descriptor original de `stdout`.
+Antes redirige `stdout` a `stderr` y reemplaza `sys.stdin` por `/dev/null`, de modo que la salida
+del programa y el protocolo nunca se mezclan y el programa no consume comandos del depurador.
+
+El hilo lector de `stdout` envía instantáneas por canal; otro lee `stderr` como salida del
+programa. `DebuggerState::poll()` drena eventos, calcula qué variables cambiaron respecto a la
+instantánea anterior, arma una traza acotada y detecta el fin del proceso. Continuar, siguiente
+línea, entrar y detener se escriben por `stdin` del proceso hijo; los cambios de puntos de
+interrupción en pausa se envían como comando `bps`. El proceso se oculta con `creation_flags` en
+Windows y se mata al cambiar de proyecto o cerrar la aplicación. Los puntos se persisten en
+`.vela/breakpoints.json`. La UI integra el marcado en la canaleta del editor y un panel con
+controles, pila, variables, traza y salida.
 
 ### `git.rs`
 Integración por CLI: `git status --porcelain=v1 -b -uall`, `git diff`, `git add`, `git commit`,
@@ -185,7 +204,8 @@ tiempo. `ensure_dirs()` crea la carpeta de configuración al arrancar.
 | `%APPDATA%\Vela\ledger.jsonl` | Llamadas de IA | Tras cada llamada |
 | `%APPDATA%\Vela\themes\*.json` | Temas del usuario | Solo lectura |
 | `<ws>/.vela/session.json` | Pestañas, archivo activo, vista | Tras cambios |
-| `<ws>/.vela/tasks.json` | Presets de consola | Solo lectura |
+| `<ws>/.vela/tasks.json` | Presets de consola | Al editar tareas |
+| `<ws>/.vela/breakpoints.json` | Líneas de interrupción por archivo | Al alternar con `F9` o clic en el margen |
 
 La configuración se escribe con *write-then-rename* (temporal + `rename`) para evitar
 archivos truncados si el proceso muere a mitad. La sesión y el ledger se escriben
