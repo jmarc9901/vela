@@ -9,7 +9,9 @@ use egui::ViewportCommand;
 use crate::ai::{self, AiEvent, LedgerEntry, Msg, Role};
 use crate::console::ConsoleState;
 use crate::constellation::ConstellationState;
+use crate::diagnostics::DiagnosticState;
 use crate::editor::{offset_of_line, EditorState, Tab};
+use crate::symbols::SymbolIndex;
 use crate::git::GitState;
 use crate::perf::PerfState;
 use crate::plugins::{PluginEvent, PluginHost};
@@ -29,6 +31,7 @@ pub enum PaletteMode {
     Files,
     Commands,
     Goto,
+    Complete,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -85,6 +88,11 @@ pub enum Modal {
     NewFile { dir: String, name: String },
     NewFolder { dir: String, name: String },
     Rename { rel: String, name: String },
+    RenameSymbol {
+        from: String,
+        to: String,
+        count: usize,
+    },
     Delete { path: String, is_dir: bool },
     CloseTab(usize),
     TrustPlugin(usize),
@@ -119,6 +127,10 @@ pub enum Action {
     ApplyPatch(String, String, bool),
     Quit(bool),
     AskAi(&'static str),
+    GoToDefinition,
+    FindReferences,
+    RenameSymbol,
+    RunDiagnostics,
 }
 
 pub struct AiState {
@@ -194,6 +206,17 @@ pub struct VelaApp {
     pub(crate) started: Instant,
     pub(crate) last_ctx: Option<Context>,
     pub(crate) commit_msg: String,
+    /// Editor de tareas de la Consola (`.vela/tasks.json`).
+    pub(crate) tasks_editing: bool,
+    pub(crate) tasks_dirty: bool,
+    /// Vista previa del diff completo en el panel de git.
+    pub(crate) git_show_diff: bool,
+    pub(crate) git_diff: String,
+    /// Índice del archivo activo: definiciones y usos.
+    pub(crate) symbols: Option<SymbolIndex>,
+    pub(crate) symbols_tab: u64,
+    pub(crate) cursor_symbol: Option<String>,
+    pub(crate) diagnostics: DiagnosticState,
 }
 
 impl VelaApp {
@@ -249,6 +272,14 @@ impl VelaApp {
             started: Instant::now(),
             last_ctx: None,
             commit_msg: String::new(),
+            tasks_editing: false,
+            tasks_dirty: false,
+            git_show_diff: false,
+            git_diff: String::new(),
+            symbols: None,
+            symbols_tab: 0,
+            cursor_symbol: None,
+            diagnostics: DiagnosticState::default(),
         };
         app.view = app.settings.sidebar_view.clone();
         app.ai.show_ledger = app.settings.ai_show_ledger;
@@ -268,6 +299,142 @@ impl VelaApp {
 
     pub fn active_tab_mut(&mut self) -> Option<&mut Tab> {
         self.tabs.get_mut(self.active)
+    }
+
+    /// Reconstruye el índice del archivo activo (definiciones y usos).
+    pub fn refresh_symbols(&mut self) {
+        if let Some(tab) = self.tabs.get(self.active) {
+            // En archivos enormes el índice se desactiva para no frenar la escritura.
+            if tab.huge || tab.buffer.len() > 1_000_000 {
+                self.symbols = None;
+                self.symbols_tab = tab.id;
+                self.cursor_symbol = None;
+                return;
+            }
+            self.symbols = Some(SymbolIndex::build(&tab.buffer, tab.lang));
+            self.symbols_tab = tab.id;
+            self.cursor_symbol = self
+                .symbols
+                .as_ref()
+                .and_then(|idx| idx.word_at(tab.cursor).map(str::to_string));
+        } else {
+            self.symbols = None;
+            self.symbols_tab = 0;
+            self.cursor_symbol = None;
+        }
+    }
+
+    pub fn current_symbol(&self) -> Option<String> {
+        let tab = self.tabs.get(self.active)?;
+        let idx = self.symbols.as_ref()?;
+        if self.symbols_tab != tab.id {
+            return None;
+        }
+        idx.word_at(tab.cursor).map(str::to_string)
+    }
+
+    pub fn goto_definition(&mut self) {
+        let Some(sym) = self.current_symbol() else {
+            self.toast("Coloca el cursor sobre un identificador", ToastKind::Warn);
+            return;
+        };
+        let def = self
+            .symbols
+            .as_ref()
+            .and_then(|idx| idx.definitions(&sym).first().cloned());
+        match def {
+            Some(d) => {
+                self.main_view = MainView::Editor;
+                self.editor.pending_goto = Some(d.start);
+                self.status = format!("Definición de {sym} · línea {}", d.line);
+                self.toast(format!("{sym} · {}", d.kind.label()), ToastKind::Info);
+            }
+            None => self.toast(
+                format!("No hay definición para {sym} en este archivo"),
+                ToastKind::Warn,
+            ),
+        }
+    }
+
+    pub fn find_references(&mut self) {
+        self.main_view = MainView::Editor;
+        self.sidebar_visible = true;
+        self.set_view("references");
+        if let Some(sym) = self.current_symbol() {
+            let n = self
+                .symbols
+                .as_ref()
+                .map(|i| i.usage_count(&sym))
+                .unwrap_or(0);
+            self.status = format!("{sym} · {n} usos");
+        }
+    }
+
+    pub fn start_rename_symbol(&mut self) {
+        let Some(sym) = self.current_symbol() else {
+            self.toast("Coloca el cursor sobre un identificador", ToastKind::Warn);
+            return;
+        };
+        let count = self
+            .symbols
+            .as_ref()
+            .map(|i| i.usage_count(&sym))
+            .unwrap_or(0);
+        self.modal = Some(Modal::RenameSymbol {
+            to: sym.clone(),
+            from: sym,
+            count,
+        });
+    }
+
+    pub fn apply_symbol_rename(&mut self, from: &str, to: &str) {
+        if from == to || to.is_empty() {
+            return;
+        }
+        let occurrences = self
+            .symbols
+            .as_ref()
+            .map(|idx| idx.occurrences(from))
+            .unwrap_or_default();
+        if occurrences.is_empty() {
+            self.toast(
+                format!("Sin usos de {from} para renombrar"),
+                ToastKind::Warn,
+            );
+            return;
+        }
+        let Some(tab) = self.tabs.get_mut(self.active) else {
+            return;
+        };
+        let mut buffer = tab.buffer.clone();
+        for occ in occurrences.iter().rev() {
+            if occ.start <= occ.end && occ.end <= buffer.len() {
+                buffer.replace_range(occ.start..occ.end, to);
+            }
+        }
+        tab.buffer = buffer;
+        tab.touch();
+        self.session_dirty = true;
+        self.refresh_symbols();
+        self.toast(
+            format!("{from} → {to} · {} uso(s)", occurrences.len()),
+            ToastKind::Ok,
+        );
+    }
+
+    pub fn run_diagnostics(&mut self) {
+        let Some(root) = self.ws.root.clone() else {
+            self.toast("Abre una carpeta antes de diagnosticar", ToastKind::Warn);
+            return;
+        };
+        if self.diagnostics.run(&root) {
+            self.main_view = MainView::Editor;
+            self.set_view("references");
+            self.toast("Ejecutando cargo check…", ToastKind::Info);
+        } else {
+            let msg = self.diagnostics.last_message.clone();
+            self.toast(msg, ToastKind::Warn);
+        }
     }
 
     pub fn toast(&mut self, text: impl Into<String>, kind: ToastKind) {
@@ -310,6 +477,46 @@ impl VelaApp {
         self.palette_ui.selected = 0;
         self.palette_ui.just_opened = true;
         self.palette_ui.items = self.build_palette_items(mode);
+    }
+
+    /// Abre la paleta de completado con el prefijo del identificador bajo el cursor.
+    pub fn open_completion(&mut self) {
+        let prefix = self
+            .active_tab()
+            .map(|t| prefix_at(&t.buffer, t.cursor))
+            .unwrap_or_default();
+        self.open_palette(PaletteMode::Complete);
+        self.palette_ui.query = prefix;
+    }
+
+    /// Sustituye el identificador bajo el cursor por `word`.
+    pub fn insert_completion(&mut self, word: &str) {
+        let Some(tab) = self.tabs.get_mut(self.active) else {
+            return;
+        };
+        let bytes = tab.buffer.as_bytes();
+        let cursor = tab.cursor.min(bytes.len());
+        let mut start = cursor;
+        while start > 0 && is_ident_byte(bytes[start - 1]) {
+            start -= 1;
+        }
+        while start > 0 && !tab.buffer.is_char_boundary(start) {
+            start -= 1;
+        }
+        let mut end = cursor;
+        while end < bytes.len() && is_ident_byte(bytes[end]) {
+            end += 1;
+        }
+        if start > end || start > tab.buffer.len() || end > tab.buffer.len() {
+            return;
+        }
+        tab.buffer.replace_range(start..end, word);
+        tab.cursor = start + word.len();
+        tab.touch();
+        self.session_dirty = true;
+        self.editor.pending_goto = Some(tab.cursor);
+        self.refresh_symbols();
+        self.status = format!("Insertado: {word}");
     }
 
     pub fn build_palette_items(&self, mode: PaletteMode) -> Vec<PaletteItem> {
@@ -359,6 +566,41 @@ impl VelaApp {
                     });
                 }
             }
+            PaletteMode::Complete => {
+                let lang = self
+                    .active_tab()
+                    .map(|t| t.lang)
+                    .unwrap_or(crate::syntax::Lang::Plain);
+                let mut names: Vec<String> = self
+                    .symbols
+                    .as_ref()
+                    .map(|i| i.words.iter().map(|w| w.name.clone()).collect())
+                    .unwrap_or_default();
+                names.extend(
+                    crate::symbols::keywords(lang)
+                        .iter()
+                        .map(|s| s.to_string()),
+                );
+                names.sort();
+                names.dedup();
+                for name in names {
+                    let hint = self
+                        .symbols
+                        .as_ref()
+                        .and_then(|i| {
+                            i.definitions(&name)
+                                .first()
+                                .map(|d| d.kind.label().to_string())
+                        })
+                        .unwrap_or_else(|| "palabra del archivo".into());
+                    out.push(PaletteItem {
+                        id: format!("insert:{name}"),
+                        title: name,
+                        hint,
+                        icon: crate::icons::Icon::Spark,
+                    });
+                }
+            }
             PaletteMode::Goto => {}
         }
         out
@@ -381,6 +623,12 @@ impl VelaApp {
             ("view.session".into(), "Ver sesión y bitácora".into(), String::new()),
             ("view.plugins".into(), "Ver plugins".into(), String::new()),
             ("view.console".into(), "Ver consola".into(), "Ctrl+Shift+J".into()),
+            ("view.references".into(), "Ver referencias y diagnóstico".into(), "Shift+F12".into()),
+            ("symbol.goto".into(), "Ir a definición".into(), "F12".into()),
+            ("symbol.refs".into(), "Buscar referencias del símbolo".into(), "Shift+F12".into()),
+            ("symbol.rename".into(), "Renombrar símbolo".into(), "F2".into()),
+            ("symbol.complete".into(), "Completar identificador".into(), "Ctrl+Espacio".into()),
+            ("diag.run".into(), "Diagnóstico: ejecutar cargo check".into(), "Ctrl+Shift+D".into()),
             ("view.settings".into(), "Ajustes".into(), "Ctrl+,".into()),
             ("git.refresh".into(), "Actualizar estado de git".into(), String::new()),
             ("git.init".into(), "Inicializar repositorio git".into(), String::new()),
@@ -414,6 +662,10 @@ impl VelaApp {
     }
 
     pub fn run_command(&mut self, id: &str, ctx: &Context) {
+        if let Some(word) = id.strip_prefix("insert:") {
+            self.insert_completion(word);
+            return;
+        }
         match id {
             "file.save" => self.save_active(),
             "file.saveAll" => self.save_all(),
@@ -440,6 +692,12 @@ impl VelaApp {
             "view.session" => self.set_view("session"),
             "view.plugins" => self.set_view("plugins"),
             "view.console" => self.set_view("console"),
+            "view.references" => self.find_references(),
+            "symbol.goto" => self.actions.push(Action::GoToDefinition),
+            "symbol.refs" => self.actions.push(Action::FindReferences),
+            "symbol.rename" => self.actions.push(Action::RenameSymbol),
+            "symbol.complete" => self.open_completion(),
+            "diag.run" => self.actions.push(Action::RunDiagnostics),
             "view.settings" => {
                 self.main_view = MainView::Settings;
                 self.sidebar_visible = false;
@@ -627,6 +885,12 @@ impl VelaApp {
         self.save_settings();
         self.git.refresh(&path);
         self.console.tasks = settings::load_tasks(&path);
+        if !settings::tasks_path(&path).exists() {
+            // Deja el archivo visible para que el usuario pueda versionarlo o editarlo.
+            let _ = settings::save_tasks(&path, &self.console.tasks);
+        }
+        self.tasks_editing = false;
+        self.tasks_dirty = false;
         self.console.cwd = Some(path.clone());
         self.map.invalidate();
         self.plugins.discover(Some(&path));
@@ -731,6 +995,34 @@ impl VelaApp {
     pub fn refresh_git(&mut self) {
         if let Some(root) = self.ws.root.clone() {
             self.git.refresh(&root);
+        }
+        self.refresh_git_diff();
+    }
+
+    /// Recalcula el diff solo cuando la vista previa está visible.
+    pub fn refresh_git_diff(&mut self) {
+        if !self.git_show_diff {
+            return;
+        }
+        if let Some(root) = self.ws.root.clone() {
+            self.git_diff = self.git.diff_all(&root);
+        }
+    }
+
+    pub fn save_tasks(&mut self) {
+        let Some(root) = self.ws.root.clone() else {
+            self.toast("Abre una carpeta antes de guardar tareas", ToastKind::Warn);
+            return;
+        };
+        match settings::save_tasks(&root, &self.console.tasks) {
+            Ok(()) => {
+                self.tasks_dirty = false;
+                self.toast(
+                    format!("Tareas guardadas en {}", settings::tasks_path(&root).display()),
+                    ToastKind::Ok,
+                );
+            }
+            Err(e) => self.toast(e, ToastKind::Error),
         }
     }
 
@@ -951,6 +1243,23 @@ impl VelaApp {
         self.plugins.poll();
         self.handle_plugin_events();
 
+        if self.diagnostics.poll() {
+            let errors = self.diagnostics.error_count();
+            let warnings = self.diagnostics.warning_count();
+            self.status = format!("cargo check · {errors} error(es), {warnings} aviso(s)");
+            let kind = if errors > 0 {
+                ToastKind::Error
+            } else if warnings > 0 {
+                ToastKind::Warn
+            } else {
+                ToastKind::Ok
+            };
+            self.toast(
+                format!("Diagnóstico: {errors} error(es), {warnings} aviso(s)"),
+                kind,
+            );
+        }
+
         if self.settings.autosave {
             let now = Instant::now();
             for i in 0..self.tabs.len() {
@@ -986,7 +1295,12 @@ impl VelaApp {
                 self.settings_dirty = true;
             }
         }
-        if self.ws.scanning || self.map.building || self.ai.streaming || self.console.running {
+        if self.ws.scanning
+            || self.map.building
+            || self.ai.streaming
+            || self.console.running
+            || self.diagnostics.running
+        {
             ctx.request_repaint_after(Duration::from_millis(120));
         }
     }
@@ -1018,81 +1332,84 @@ impl VelaApp {
     }
 
     fn handle_keys(&mut self, ctx: &Context) {
-        let shift = shift_mods();
         let mut close_overlay = false;
         let mut actions: Vec<Action> = Vec::new();
 
-        ctx.input_mut(|i| {
-            // egui compara modificadores "lógicamente": Ctrl+P también coincide
-            // con Ctrl+Shift+P. Por eso las combinaciones con Shift se consumen
-            // primero; si no, abrirían la acción sin Shift.
-            if i.consume_key(shift, Key::P) {
-                self.open_palette(PaletteMode::Commands);
-            }
-            if i.consume_key(shift, Key::S) {
-                actions.push(Action::SaveAll);
-            }
-            if i.consume_key(shift, Key::F) {
-                self.set_view("search");
-                self.focus_search = true;
-            }
-            if i.consume_key(shift, Key::O) {
-                actions.push(Action::OpenWorkspaceDialog);
-            }
-            if i.consume_key(shift, Key::N) {
-                actions.push(Action::ToggleNotch);
-            }
-            if i.consume_key(shift, Key::M) {
-                actions.push(Action::StartMap);
-            }
-            if i.consume_key(shift, Key::J) {
-                self.set_view("console");
-            }
+        // Los atajos salen de Ajustes → Atajos (`settings.shortcuts`). Las
+        // combinaciones con más modificadores se consumen primero:
+        // Ctrl+Shift+P antes que Ctrl+P, o Shift+F12 antes que F12. egui compara
+        // modificadores "lógicamente", así que sin este orden las variantes con
+        // Shift nunca se alcanzarían.
+        let mut shortcuts: Vec<(usize, Modifiers, Key, String)> = self
+            .settings
+            .shortcuts
+            .iter()
+            .filter_map(|(id, combo)| {
+                let (mods, key) = crate::shortcuts::parse(combo)?;
+                Some((
+                    crate::shortcuts::modifier_count(mods),
+                    mods,
+                    key,
+                    id.clone(),
+                ))
+            })
+            .collect();
+        shortcuts.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.3.cmp(&b.3)));
 
-            if i.consume_key(Modifiers::COMMAND, Key::P) {
-                self.open_palette(PaletteMode::Files);
-            }
-            if i.consume_key(Modifiers::COMMAND, Key::K) {
-                self.open_palette(PaletteMode::Commands);
-            }
-            if i.consume_key(Modifiers::COMMAND, Key::G) {
-                self.open_palette(PaletteMode::Goto);
-            }
-            if i.consume_key(Modifiers::COMMAND, Key::S) {
-                if !self.tabs.is_empty() {
-                    actions.push(Action::SaveTab(self.active));
+        ctx.input_mut(|i| {
+            for (_, mods, key, id) in shortcuts {
+                if !i.consume_key(mods, key) {
+                    continue;
                 }
-            }
-            if i.consume_key(Modifiers::COMMAND, Key::W) {
-                if !self.tabs.is_empty() {
-                    actions.push(Action::CloseTab(self.active));
+                match id.as_str() {
+                    "palette.files" => self.open_palette(PaletteMode::Files),
+                    "palette.commands" | "palette.commands.alt" => {
+                        self.open_palette(PaletteMode::Commands)
+                    }
+                    "palette.goto" => self.open_palette(PaletteMode::Goto),
+                    "complete" => self.open_completion(),
+                    "save" => {
+                        if !self.tabs.is_empty() {
+                            actions.push(Action::SaveTab(self.active));
+                        }
+                    }
+                    "save.all" => actions.push(Action::SaveAll),
+                    "tab.close" => {
+                        if !self.tabs.is_empty() {
+                            actions.push(Action::CloseTab(self.active));
+                        }
+                    }
+                    "tab.next" => {
+                        if !self.tabs.is_empty() {
+                            self.active = (self.active + 1) % self.tabs.len();
+                            self.editor.pending_scroll_y =
+                                Some(self.tabs[self.active].scroll_y);
+                        }
+                    }
+                    "sidebar.toggle" => self.sidebar_visible = !self.sidebar_visible,
+                    "dock.toggle" => {
+                        self.settings.dock_open = !self.settings.dock_open;
+                        self.focus_ai = self.settings.dock_open;
+                        self.settings_dirty = true;
+                    }
+                    "find.file" => self.editor.open_find(),
+                    "find.workspace" => {
+                        self.set_view("search");
+                        self.focus_search = true;
+                    }
+                    "workspace.open" => actions.push(Action::OpenWorkspaceDialog),
+                    "workspace.refresh" => actions.push(Action::RefreshWorkspace),
+                    "view.map" => actions.push(Action::StartMap),
+                    "view.console" => self.set_view("console"),
+                    "notch.toggle" => actions.push(Action::ToggleNotch),
+                    "goto.definition" => actions.push(Action::GoToDefinition),
+                    "find.references" => actions.push(Action::FindReferences),
+                    "rename.symbol" => actions.push(Action::RenameSymbol),
+                    "diagnostics.run" => actions.push(Action::RunDiagnostics),
+                    "settings" => self.main_view = MainView::Settings,
+                    "overlay.close" => close_overlay = true,
+                    _ => {}
                 }
-            }
-            if i.consume_key(Modifiers::COMMAND, Key::Tab) {
-                if !self.tabs.is_empty() {
-                    self.active = (self.active + 1) % self.tabs.len();
-                    self.editor.pending_scroll_y = Some(self.tabs[self.active].scroll_y);
-                }
-            }
-            if i.consume_key(Modifiers::COMMAND, Key::B) {
-                self.sidebar_visible = !self.sidebar_visible;
-            }
-            if i.consume_key(Modifiers::COMMAND, Key::J) {
-                self.settings.dock_open = !self.settings.dock_open;
-                self.focus_ai = self.settings.dock_open;
-                self.settings_dirty = true;
-            }
-            if i.consume_key(Modifiers::COMMAND, Key::F) {
-                self.editor.open_find();
-            }
-            if i.consume_key(Modifiers::COMMAND, Key::Comma) {
-                self.main_view = MainView::Settings;
-            }
-            if i.consume_key(Modifiers::COMMAND, Key::R) {
-                actions.push(Action::RefreshWorkspace);
-            }
-            if i.consume_key(Modifiers::NONE, Key::Escape) {
-                close_overlay = true;
             }
         });
 
@@ -1213,6 +1530,10 @@ impl VelaApp {
                     ctx.send_viewport_cmd(ViewportCommand::Close);
                 }
                 Action::AskAi(kind) => self.quick_ai(kind, ctx),
+                Action::GoToDefinition => self.goto_definition(),
+                Action::FindReferences => self.find_references(),
+                Action::RenameSymbol => self.start_rename_symbol(),
+                Action::RunDiagnostics => self.run_diagnostics(),
             }
         }
     }
@@ -1261,8 +1582,23 @@ impl eframe::App for VelaApp {
     }
 }
 
-fn shift_mods() -> Modifiers {
-    let mut m = Modifiers::COMMAND;
-    m.shift = true;
-    m
+fn is_ident_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80
+}
+
+/// Prefijo del identificador que termina en `cursor`.
+fn prefix_at(text: &str, cursor: usize) -> String {
+    let bytes = text.as_bytes();
+    let mut end = cursor.min(bytes.len());
+    while end > 0 && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    let mut start = end;
+    while start > 0 && is_ident_byte(bytes[start - 1]) {
+        start -= 1;
+    }
+    while start > 0 && !text.is_char_boundary(start) {
+        start -= 1;
+    }
+    text[start..end].to_string()
 }

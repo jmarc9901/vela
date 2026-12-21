@@ -60,6 +60,23 @@ impl Tab {
     }
 }
 
+/// Índice de byte del carácter número `char_idx` (egui usa índices de carácter).
+pub fn byte_of_char(text: &str, char_idx: usize) -> usize {
+    text.char_indices()
+        .nth(char_idx)
+        .map(|(i, _)| i)
+        .unwrap_or(text.len())
+}
+
+/// Número de caracteres que hay antes del byte `byte_idx`.
+pub fn char_of_byte(text: &str, byte_idx: usize) -> usize {
+    let mut b = byte_idx.min(text.len());
+    while b > 0 && !text.is_char_boundary(b) {
+        b -= 1;
+    }
+    text[..b].chars().count()
+}
+
 pub fn line_col(text: &str, offset: usize) -> (usize, usize) {
     let off = offset.min(text.len());
     let mut line = 1usize;
@@ -154,6 +171,8 @@ pub struct EditorOut {
     pub col: usize,
     pub selected_chars: usize,
     pub changed: bool,
+    /// Doble clic o Ctrl+clic sobre un identificador.
+    pub goto_request: bool,
 }
 
 pub fn show(
@@ -181,7 +200,9 @@ pub fn show(
 
     if let Some(off) = st.pending_goto.take() {
         let mut ts = egui::text_edit::TextEditState::load(ui.ctx(), id).unwrap_or_default();
-        let cr = egui::text_selection::CCursorRange::one(egui::text::CCursor::new(off));
+        // `off` es un desplazamiento en bytes; egui usa índices de carácter.
+        let ci = char_of_byte(&tab.buffer, off);
+        let cr = egui::text_selection::CCursorRange::one(egui::text::CCursor::new(ci));
         ts.cursor.set_char_range(Some(cr));
         ts.store(ui.ctx(), id);
         ui.memory_mut(|m| m.request_focus(id));
@@ -230,7 +251,10 @@ pub fn show(
                 .layouter(&mut layouter);
             let out = te.show(ui);
             if let Some(range) = out.cursor_range {
-                out_cursor = Some(range.primary.ccursor.index);
+                out_cursor = Some(byte_of_char(
+                    &tab.buffer,
+                    range.primary.ccursor.index,
+                ));
             }
             out
         });
@@ -243,12 +267,16 @@ pub fn show(
         st.scroll_x = scroll.state.offset.x;
 
         let changed = scroll.inner.response.changed();
+        let goto_request = scroll.inner.response.double_clicked()
+            || (scroll.inner.response.clicked() && ui.input(|i| i.modifiers.command));
         let sel = scroll
             .inner
             .cursor_range
             .map(|r| {
-                let a = r.primary.ccursor.index.min(r.secondary.ccursor.index);
-                let b = r.primary.ccursor.index.max(r.secondary.ccursor.index);
+                let ca = r.primary.ccursor.index.min(r.secondary.ccursor.index);
+                let cb = r.primary.ccursor.index.max(r.secondary.ccursor.index);
+                let a = byte_of_char(&tab.buffer, ca);
+                let b = byte_of_char(&tab.buffer, cb);
                 tab.buffer
                     .get(a..b)
                     .map(|s| s.chars().count())
@@ -259,17 +287,24 @@ pub fn show(
             .inner
             .cursor_range
             .and_then(|r| {
-                let a = r.primary.ccursor.index.min(r.secondary.ccursor.index);
-                let b = r.primary.ccursor.index.max(r.secondary.ccursor.index);
+                let ca = r.primary.ccursor.index.min(r.secondary.ccursor.index);
+                let cb = r.primary.ccursor.index.max(r.secondary.ccursor.index);
+                let a = byte_of_char(&tab.buffer, ca);
+                let b = byte_of_char(&tab.buffer, cb);
                 tab.buffer.get(a..b).map(|s| s.to_string())
             })
             .unwrap_or_default();
 
-        (scroll.state.offset, changed, sel, sel_text)
+        (scroll.state.offset, changed, sel, sel_text, goto_request)
     });
 
-    let (offset, changed, selected_chars, sel_text) = inner.inner;
-    st.selection = sel_text;
+    let (offset, changed, selected_chars, sel_text, goto_request) = inner.inner;
+    // Al abrir la paleta o mover el foco a otro panel, TextEdit pierde el foco
+    // y cursor_range pasa a None. Conservamos la última selección real para que
+    // los plugins y la IA sigan recibiendo el texto que el usuario seleccionó.
+    if st.selection.is_empty() || ui.memory(|m| m.focused() == Some(id)) {
+        st.selection = sel_text;
+    }
     if changed {
         tab.touch();
     }
@@ -347,6 +382,7 @@ pub fn show(
         col,
         selected_chars,
         changed,
+        goto_request,
     }
 }
 

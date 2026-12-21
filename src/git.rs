@@ -40,15 +40,21 @@ impl GitState {
             return;
         }
         self.repo = true;
-        match run(root, &["status", "--porcelain=v1", "-b"]) {
+        match run(root, &["status", "--porcelain=v1", "-b", "-uall"]) {
             Ok(text) => {
                 self.changes.clear();
                 for (i, line) in text.lines().enumerate() {
                     if i == 0 && line.starts_with("## ") {
-                        let rest = &line[3..];
+                        let rest = line[3..].trim();
+                        // Repositorio recién inicializado: "No commits yet on master".
+                        let rest = rest.strip_prefix("No commits yet on ").unwrap_or(rest);
                         let b = rest.split("...").next().unwrap_or(rest);
                         let b = b.split(' ').next().unwrap_or(b);
-                        self.branch = if b.contains("HEAD") { "detached".to_string() } else { b.trim_start_matches("No commits yet on ").to_string() };
+                        self.branch = if b.contains("HEAD") {
+                            "detached".to_string()
+                        } else {
+                            b.to_string()
+                        };
                         continue;
                     }
                     if line.len() < 3 {
@@ -90,7 +96,26 @@ impl GitState {
     }
 
     pub fn diff_all(&self, root: &Path) -> String {
-        run(root, &["diff", "HEAD"]).unwrap_or_default()
+        let mut out = run(root, &["diff", "HEAD"]).unwrap_or_default();
+        // `git diff HEAD` no incluye archivos sin seguimiento; los añadimos
+        // para que la vista previa del panel de git sea honesta.
+        for change in &self.changes {
+            if change.code.contains('?') {
+                let path = root.join(&change.path);
+                if let Ok(text) = std::fs::read_to_string(&path) {
+                    out.push_str(&format!(
+                        "\ndiff --git a/{0} b/{0}\nnew file\n",
+                        change.path
+                    ));
+                    for line in text.lines().take(500) {
+                        out.push('+');
+                        out.push_str(line);
+                        out.push('\n');
+                    }
+                }
+            }
+        }
+        out
     }
 
     pub fn stage_all(&self, root: &Path) -> Result<(), String> {

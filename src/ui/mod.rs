@@ -263,6 +263,7 @@ pub fn rail(app: &mut VelaApp, ctx: &Context) {
                 ("search", Icon::Search, "Buscar en el proyecto"),
                 ("session", Icon::Clock, "Sesión y bitácora"),
                 ("plugins", Icon::Plug, "Plugins"),
+                ("references", Icon::Book, "Referencias y diagnóstico"),
                 ("console", Icon::Terminal, "Consola y tareas"),
             ];
             for (view, icon, label) in items {
@@ -370,6 +371,45 @@ pub fn status_bar(app: &mut VelaApp, ctx: &Context) {
                             .color(p.text_faint),
                     );
                 }
+                if let Some(sym) = app.cursor_symbol.clone() {
+                    let n = app
+                        .symbols
+                        .as_ref()
+                        .map(|i| i.usage_count(&sym))
+                        .unwrap_or(0);
+                    let has_def = app
+                        .symbols
+                        .as_ref()
+                        .map(|i| !i.definitions(&sym).is_empty())
+                        .unwrap_or(false);
+                    if n > 1 || has_def {
+                        let resp = ui.add(
+                            egui::Label::new(
+                                RichText::new(format!("{sym} · {n} usos"))
+                                    .size(9.5)
+                                    .color(p.accent),
+                            )
+                            .sense(Sense::click()),
+                        );
+                        if resp.on_hover_text("Ver referencias (Shift+F12)").clicked() {
+                            app.actions.push(Action::FindReferences);
+                        }
+                    }
+                }
+                let errors = app.diagnostics.error_count();
+                if errors > 0 {
+                    let resp = ui.add(
+                        egui::Label::new(
+                            RichText::new(format!("{errors} error(es)"))
+                                .size(9.5)
+                                .color(p.red),
+                        )
+                        .sense(Sense::click()),
+                    );
+                    if resp.on_hover_text("Ver diagnóstico").clicked() {
+                        app.actions.push(Action::FindReferences);
+                    }
+                }
 
                 ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(
@@ -455,12 +495,21 @@ pub fn main_area(app: &mut VelaApp, ctx: &Context) {
                         let idx = app.active.min(app.tabs.len() - 1);
                         app.active = idx;
                         let budget = app.perf.budget_bytes();
+                        let tab_id = app.tabs[idx].id;
                         let out = {
                             let tab = &mut app.tabs[idx];
                             editor::show(ui, tab, &app.palette, &app.settings, &mut app.editor, budget)
                         };
                         if out.changed {
                             app.session_dirty = true;
+                        }
+                        if out.changed || app.symbols_tab != tab_id {
+                            app.refresh_symbols();
+                        } else {
+                            app.cursor_symbol = app.current_symbol();
+                        }
+                        if out.goto_request {
+                            app.goto_definition();
                         }
                     }
                 });
@@ -1018,6 +1067,7 @@ fn palette_overlay(app: &mut VelaApp, ctx: &Context) {
         PaletteMode::Files => "Buscar archivo por nombre…",
         PaletteMode::Commands => "Escribe un comando…",
         PaletteMode::Goto => "Número de línea…",
+        PaletteMode::Complete => "Completar identificador del archivo…",
     };
     let mut chosen: Option<String> = None;
     let mut close = false;
@@ -1074,7 +1124,20 @@ fn palette_overlay(app: &mut VelaApp, ctx: &Context) {
                     let mut filtered: Vec<(usize, i32)> = Vec::new();
                     if mode != PaletteMode::Goto {
                         for (i, item) in app.palette_ui.items.iter().enumerate() {
-                            let hay = format!("{} {}", item.title, item.hint);
+                            // El propio prefijo recién escrito no es un candidato útil.
+                            if mode == PaletteMode::Complete
+                                && item
+                                    .title
+                                    .eq_ignore_ascii_case(app.palette_ui.query.trim())
+                            {
+                                continue;
+                            }
+                            let hay = if mode == PaletteMode::Complete {
+                                // Completado: solo el identificador; las pistas son metadatos.
+                                item.title.clone()
+                            } else {
+                                format!("{} {}", item.title, item.hint)
+                            };
                             if let Some(score) = fuzzy(&app.palette_ui.query, &hay) {
                                 filtered.push((i, score));
                             }
@@ -1194,9 +1257,16 @@ fn palette_overlay(app: &mut VelaApp, ctx: &Context) {
                         w::separator(ui, &p);
                         ui.horizontal(|ui| {
                             ui.label(
-                                RichText::new("↑↓ navegar  ·  Enter abrir  ·  Esc cerrar")
-                                    .size(9.0)
-                                    .color(p.text_faint),
+                                RichText::new(format!(
+                                    "↑↓ navegar  ·  {}  ·  Esc cerrar",
+                                    if mode == PaletteMode::Complete {
+                                        "Enter insertar"
+                                    } else {
+                                        "Enter abrir"
+                                    }
+                                ))
+                                .size(9.0)
+                                .color(p.text_faint),
                             );
                             ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
                                 ui.label(
@@ -1204,6 +1274,7 @@ fn palette_overlay(app: &mut VelaApp, ctx: &Context) {
                                         PaletteMode::Files => "archivos",
                                         PaletteMode::Commands => "comandos",
                                         PaletteMode::Goto => "ir a línea",
+                                        PaletteMode::Complete => "completar",
                                     })
                                     .size(9.0)
                                     .color(p.text_faint),
@@ -1228,6 +1299,7 @@ enum ModalOutcome {
     CreateFile(String),
     CreateFolder(String),
     Rename(String, String),
+    RenameSymbol(String, String),
     Delete(String),
     CloseTab(usize, bool),
     Trust(usize),
@@ -1338,6 +1410,37 @@ fn modal_overlay(app: &mut VelaApp, ctx: &Context) {
                                     let to = format!("{parent}{}", name.trim());
                                     if !name.trim().is_empty() && to != *rel {
                                         outcome = ModalOutcome::Rename(rel.clone(), to);
+                                    }
+                                }
+                                Some(false) => outcome = ModalOutcome::Close,
+                                None => {}
+                            }
+                        }
+                        Modal::RenameSymbol { from, to, count } => {
+                            modal_title(ui, &p, "Renombrar símbolo");
+                            sub(ui, &p, &format!("{from} · {count} uso(s) en este archivo"));
+                            let resp = ui.add(
+                                TextEdit::singleline(to)
+                                    .hint_text("nuevo nombre")
+                                    .desired_width(f32::INFINITY)
+                                    .font(FontId::monospace(12.0)),
+                            );
+                            resp.request_focus();
+                            ui.add_space(6.0);
+                            ui.label(
+                                RichText::new(
+                                    "Se reemplazarán todas las apariciones del identificador en el archivo abierto.",
+                                )
+                                .size(9.5)
+                                .color(p.text_faint),
+                            );
+                            ui.add_space(10.0);
+                            match modal_buttons(ui, &p, "Renombrar") {
+                                Some(true) => {
+                                    let new_name = to.trim().to_string();
+                                    if !new_name.is_empty() && new_name != *from {
+                                        outcome =
+                                            ModalOutcome::RenameSymbol(from.clone(), new_name);
                                     }
                                 }
                                 Some(false) => outcome = ModalOutcome::Close,
@@ -1582,6 +1685,10 @@ fn modal_overlay(app: &mut VelaApp, ctx: &Context) {
             }
             Err(e) => app.modal = Some(Modal::Error("No se pudo renombrar".into(), e)),
         },
+        ModalOutcome::RenameSymbol(from, to) => {
+            app.apply_symbol_rename(&from, &to);
+            app.modal = None;
+        }
         ModalOutcome::Delete(path) => match app.ws.delete(&path) {
             Ok(_) => {
                 if let Some(idx) = app.tabs.iter().position(|t| t.rel == path) {

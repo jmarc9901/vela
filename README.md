@@ -50,6 +50,14 @@ Tres perfiles —**Brisa**, **Marea**, **Tormenta**— más un modo automático 
 animación y limita escaneos e indexación cuando el equipo va justo. Pensado para portátiles
 viejos sin renunciar a la experiencia en equipos potentes.
 
+### Navegación y diagnóstico
+Mientras el LSP completo llega, Vela incluye un núcleo propio que hace visible lo que el editor
+entiende: un índice tolerante del archivo activo (Rust, Python, JavaScript/TypeScript y Go) que
+ignora comentarios, cadenas, palabras clave y BOM. Con él funcionan ir a definición (`F12`, doble
+clic o `Ctrl+clic`), buscar referencias (`Shift+F12`), renombrar con vista previa (`F2`) y
+completar identificadores (`Ctrl+Espacio`). Para Rust, `cargo check` corre en segundo plano y
+sus errores y avisos aparecen como filas clicables que saltan a la línea exacta.
+
 ### Plugins aislados
 Cada plugin es un **proceso externo** que habla JSON-RPC por stdio. Puede estar escrito en
 Python, Node, Go, Rust o lo que prefieras. Vela le concede permisos explícitos
@@ -58,7 +66,8 @@ Python, Node, Go, Rust o lo que prefieras. Vela le concede permisos explícitos
 
 ### Consola
 Terminal sin PTY: ejecuta comandos reales (`cmd /C`, `sh -c`), transmite stdout/stderr y
-permite presets en `.vela/tasks.json`. Sin ventanas negras parpadeando en Windows.
+permite presets editables en `.vela/tasks.json` desde el propio panel. Sin ventanas negras
+parpadeando en Windows.
 
 ### Notch
 Una vista compacta *always-on-top* con estado de build, rama Git, pruebas y consumo. Útil
@@ -73,15 +82,19 @@ Vela está en desarrollo activo. Esta es la verdad, sin adornos:
 - Árbol de proyecto, búsqueda de texto, pestañas, guardado, sesión persistente.
 - Command palette, ir a línea, paleta de archivos.
 - Constelación del proyecto.
-- Git por CLI: estado, diff, staging, commit.
-- Consola con tareas.
+- Ir a definición, referencias, renombre y completado básico por archivo activo.
+- Diagnósticos de Rust con `cargo check` en el panel de referencias.
+- Atajos configurables en Ajustes → Atajos.
+- Git por CLI: estado, diff, staging, commit e historial reciente.
+- Consola con tareas editables y persistentes en `.vela/tasks.json`.
 - IA local (Ollama) y compatible OpenAI, con streaming y ledger.
 - Plugins por proceso con permisos y confianza TOFU.
 - Temas incluidos y personalizados.
 
 **Todavía no**
-- LSP (autocompletado, diagnósticos, ir a definición).
-- Depuración.
+- LSP completo (resolución de tipos y módulos, autocompletado semántico entre archivos).
+- Diagnósticos para lenguajes distintos de Rust.
+- Depuración real (puntos de interrupción, variables, pasos).
 - Splits de editor y multi-workspace en la misma ventana.
 - Soporte remoto (SSH/WSL).
 - Firma de actualizaciones.
@@ -131,7 +144,16 @@ vela-ide.exe "C:\ruta\al\proyecto"
 | `Ctrl+Shift+M` | Constelación |
 | `Ctrl+Shift+J` | Consola |
 | `Ctrl+Shift+N` | Notch |
+| `Ctrl+Espacio` | Completar identificador |
+| `F12` | Ir a definición |
+| `Shift+F12` | Buscar referencias |
+| `F2` | Renombrar símbolo |
+| `Ctrl+Shift+D` | Ejecutar diagnóstico (`cargo check`) |
+| `Ctrl+R` | Refrescar proyecto |
 | `Esc` | Cerrar superposición |
+
+Todos los atajos se pueden cambiar o desactivar en **Ajustes → Atajos**; los valores se guardan
+en `config.json` y nunca requieren editar el código de Vela.
 
 ## Configuración
 
@@ -156,7 +178,8 @@ inyectarla con la variable de entorno `VELA_API_KEY`.
 
 - **Temas** → `themes/*.json` (ver [`docs/CUSTOMIZATION.md`](docs/CUSTOMIZATION.md))
 - **Plugins** → `plugins/*/manifest.json` (ver [`docs/PLUGINS.md`](docs/PLUGINS.md))
-- **Tareas** → `.vela/tasks.json`
+- **Tareas** → `.vela/tasks.json` (o Consola → Editar)
+- **Atajos** → Ajustes → Atajos (`shortcuts` en `config.json`)
 - **Ajustes** → `config.json` o la vista de Ajustes
 
 Nada de esto requiere modificar el código de Vela ni recompilar. Si actualizas Vela, tus

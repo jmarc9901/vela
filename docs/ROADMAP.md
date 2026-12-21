@@ -18,7 +18,7 @@ fricción. *Cumplido.*
 - ✅ Constelación del proyecto.
 - ✅ Librería de iconos de trazo generados en código.
 - ✅ Notch always-on-top.
-- 🔜 Atajos configurables (hoy fijos y documentados).
+- ✅ Atajos configurables desde Ajustes y `config.json`.
 - 🔜 Splits de editor y multi-workspace en una ventana.
 
 ## Fase 2 — IA como colaborador
@@ -44,8 +44,9 @@ fricción. *Cumplido.*
 ## Fase 4 — Inteligencia de código
 
 - ⬜ LSP por stdio para Rust, TypeScript y Python.
-- ⬜ Diagnósticos en gutter y panel de problemas.
-- ⬜ Autocompletado e ir a definición.
+- 🟡 Núcleo propio sin LSP: índice de símbolos tolerante por archivo activo, ir a definición,
+  referencias, renombre y completado léxico.
+- 🟡 Diagnósticos de Rust con `cargo check --message-format=short` en hilo aparte y panel clicable.
 - ⬜ Formateo y linting externos con presets.
 - ⬜ Git: staging por hunks y ramas desde la UI.
 
