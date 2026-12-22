@@ -226,22 +226,54 @@ const NODE_HOST: &str = r##"
 const inspector = require('inspector');
 const fs = require('fs');
 const path = require('path');
-const { pathToFileURL, fileURLToPath } = require('url');
+const { fileURLToPath } = require('url');
 
-const targetInput = path.resolve(process.argv[1]);
-let target = targetInput;
-try { target = fs.realpathSync(targetInput); } catch (_) {}
+let target = path.resolve(process.argv[1]);
+try { target = fs.realpathSync(target); } catch (_) {}
 let root = path.resolve(process.env.VELA_ROOT || process.cwd());
 try { root = fs.realpathSync(root); } catch (_) {}
 const rel = path.relative(root, target).replace(/\\/g, '/');
-const targetUrl = pathToFileURL(target).href;
 const session = new inspector.Session();
 session.connect();
 
 const scripts = new Map();
+let bpsData = {};
 let userBps = [];
 let initialBp = null;
+const initialSet = new Set();
 let lastCmd = 'step';
+
+function sameRel(a, b) {
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
+function relFromUrl(url) {
+  if (!url || !url.startsWith('file:')) return null;
+  try {
+    const abs = fileURLToPath(url);
+    const r = path.relative(root, abs).replace(/\\/g, '/');
+    if (!r || r === '..' || r.startsWith('../') || path.isAbsolute(r)) return null;
+    return r;
+  } catch (_) {
+    return null;
+  }
+}
+
+function linesFor(scriptRel) {
+  for (const [file, lines] of Object.entries(bpsData)) {
+    if (sameRel(file, scriptRel) && Array.isArray(lines)) return lines;
+  }
+  return [];
+}
+
+async function setUserBpsFor(scriptId, url) {
+  const scriptRel = relFromUrl(url);
+  if (!scriptRel) return;
+  for (const line of linesFor(scriptRel)) {
+    const r = await post('Debugger.setBreakpointByUrl', { lineNumber: Math.max(0, Number(line) - 1), url });
+    if (r.res && r.res.breakpointId) userBps.push(r.res.breakpointId);
+  }
+}
 
 function out(obj) {
   fs.writeSync(1, JSON.stringify(obj) + '\n');
@@ -252,16 +284,7 @@ function post(method, params) {
 }
 
 function scriptRel(scriptId) {
-  const url = scripts.get(scriptId);
-  if (!url || !url.startsWith('file:')) return null;
-  try {
-    const abs = fileURLToPath(url);
-    const r = path.relative(root, abs).replace(/\\/g, '/');
-    if (!r || r === '..' || r.startsWith('../') || path.isAbsolute(r)) return null;
-    return r;
-  } catch (_) {
-    return null;
-  }
+  return relFromUrl(scripts.get(scriptId));
 }
 
 function valueText(v) {
@@ -297,16 +320,9 @@ async function applyBps(raw) {
     try { await post('Debugger.removeBreakpoint', { breakpointId: id }); } catch (_) {}
   }
   userBps = [];
-  let data = {};
-  try { data = JSON.parse(raw || '{}'); } catch (_) { return; }
-  for (const [file, lines] of Object.entries(data)) {
-    if (!Array.isArray(lines)) continue;
-    const abs = path.resolve(root, file);
-    const url = pathToFileURL(abs).href;
-    for (const line of lines) {
-      const r = await post('Debugger.setBreakpointByUrl', { lineNumber: Math.max(0, Number(line) - 1), url });
-      if (r.res && r.res.breakpointId) userBps.push(r.res.breakpointId);
-    }
+  try { bpsData = JSON.parse(raw || '{}'); } catch (_) { bpsData = {}; }
+  for (const [scriptId, url] of scripts) {
+    await setUserBpsFor(scriptId, url);
   }
 }
 
@@ -333,7 +349,21 @@ async function waitForCommand() {
 }
 
 session.on('Debugger.scriptParsed', (m) => {
-  if (m.params && m.params.url) scripts.set(m.params.scriptId, m.params.url);
+  if (!m.params || !m.params.url) return;
+  const url = m.params.url;
+  const scriptId = m.params.scriptId;
+  scripts.set(scriptId, url);
+  const scriptRel = relFromUrl(url);
+  if (scriptRel && sameRel(scriptRel, rel) && !initialSet.has(scriptId)) {
+    initialSet.add(scriptId);
+    session.post('Debugger.setBreakpointByUrl', { lineNumber: 0, url }, (err, res) => {
+      if (!err && res && res.breakpointId) initialBp = res.breakpointId;
+    });
+  }
+  // Los puntos de interrupción definidos por el usuario se aplican en cuanto
+  // Node anuncia la URL real del script (evita diferencias de mayúsculas,
+  // enlaces simbólicos o rutas cortas de Windows).
+  setUserBpsFor(scriptId, url);
 });
 
 session.on('Debugger.paused', async (m) => {
@@ -368,8 +398,6 @@ session.on('Debugger.paused', async (m) => {
 (async () => {
   await post('Debugger.enable');
   await post('Debugger.setPauseOnExceptions', { state: 'uncaught' });
-  const initial = await post('Debugger.setBreakpointByUrl', { lineNumber: 0, url: targetUrl });
-  if (initial.res && initial.res.breakpointId) initialBp = initial.res.breakpointId;
   await applyBps(process.env.VELA_BPS || '{}');
   process.stdout.write = process.stderr.write.bind(process.stderr);
   process.on('uncaughtException', (e) => {
