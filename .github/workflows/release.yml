@@ -201,6 +201,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+
       - uses: actions/download-artifact@v8
         with:
           path: release
@@ -218,17 +220,17 @@ jobs:
           cat > notes.md <<EOF
           **Vela ${TAG}** — IDE nativo, local-first, escrito en Rust + egui.
 
-          Sin instalador ni webview. Verifica tu descarga con el archivo `.sha256` adjunto:
+          Sin instalador ni webview. Verifica tu descarga con el archivo .sha256 adjunto:
 
-          - **Windows 10/11 x64**: descomprime \`Vela-${TAG}-windows-x64.zip\` y ejecuta \`Vela.exe\`.
-          - **Linux x64**: extrae \`Vela-${TAG}-linux-x64.tar.gz\` y ejecuta \`./vela\` (requiere GTK 3, X11/Wayland y OpenSSL del sistema).
-          - **macOS x64**: extrae \`Vela-${TAG}-macos-x64.tar.gz\` y abre \`Vela.app\` (puede requerir permitir la app si el build no está firmado).
+          - **Windows 10/11 x64**: descomprime Vela-${TAG}-windows-x64.zip y ejecuta Vela.exe.
+          - **Linux x64**: extrae Vela-${TAG}-linux-x64.tar.gz y ejecuta ./vela (requiere GTK 3, X11/Wayland y OpenSSL del sistema).
+          - **macOS x64**: extrae Vela-${TAG}-macos-x64.tar.gz y abre Vela.app (puede requerir permitir la app si el build no está firmado).
 
           Novedades:
-          - Depurador visual para Python, JavaScript y TypeScript (\`F5\`, \`F9\`, \`F10\`, \`F11\`, \`Shift+F5\`).
+          - Depurador visual para Python, JavaScript y TypeScript (F5, F9, F10, F11, Shift+F5).
           - Diagnóstico multilingüe para Rust, Python, JS/TS y JSON.
-          - Editor dividido en dos paneles con \`Ctrl+Alt+S\`.
-          - Artefactos firmados/notarizados cuando el repositorio tiene las credenciales configuradas; consulta \`docs/RELEASE.md\`.
+          - Editor dividido en dos paneles con Ctrl+Alt+S.
+          - Artefactos firmados/notarizados cuando el repositorio tiene las credenciales configuradas; consulta docs/RELEASE.md.
 
           Creado por Juan Marcos Bravo Medina (JMarc) — https://linktr.ee/iam_jmarc
           EOF
