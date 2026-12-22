@@ -228,8 +228,11 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL, fileURLToPath } = require('url');
 
-const target = path.resolve(process.argv[1]);
-const root = path.resolve(process.env.VELA_ROOT || process.cwd());
+const targetInput = path.resolve(process.argv[1]);
+let target = targetInput;
+try { target = fs.realpathSync(targetInput); } catch (_) {}
+let root = path.resolve(process.env.VELA_ROOT || process.cwd());
+try { root = fs.realpathSync(root); } catch (_) {}
 const rel = path.relative(root, target).replace(/\\/g, '/');
 const targetUrl = pathToFileURL(target).href;
 const session = new inspector.Session();
