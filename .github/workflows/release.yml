@@ -16,28 +16,54 @@ jobs:
   windows:
     name: Windows x86_64
     runs-on: windows-latest
+    env:
+      WIN_CERT: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+      WIN_PASS: ${{ secrets.WINDOWS_CERT_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2.9.3
 
       - name: Compilar release
         run: cargo build --release --locked
 
-      - name: Empaquetar y firmar con SHA-256
+      - name: Preparar distribución y firmar (si hay certificado)
         shell: pwsh
         run: |
-          $tag = "${{ github.ref_name }}"
-          $zip = "Vela-$tag-windows-x64.zip"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item target/release/vela-ide.exe dist/Vela.exe
           Copy-Item LICENSE, NOTICE, README.md, CHANGELOG.md dist/
+          if ($env:WIN_CERT -and $env:WIN_PASS) {
+            $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+            $signtool = $null
+            if (Test-Path $vswhere) {
+              $signtool = & $vswhere -latest -find "Windows Kits\10\bin\**\x64\signtool.exe" | Select-Object -First 1
+            }
+            if (-not $signtool) {
+              $cmd = Get-Command signtool.exe -ErrorAction SilentlyContinue
+              if ($cmd) { $signtool = $cmd.Source }
+            }
+            if (-not $signtool) { throw "signtool.exe no está disponible en el runner" }
+            $pfx = Join-Path $env:RUNNER_TEMP "vela-sign.pfx"
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WIN_CERT))
+            try {
+              & $signtool sign /fd SHA256 /f $pfx /p $env:WIN_PASS /tr http://timestamp.digicert.com /td SHA256 dist\Vela.exe
+              if ($LASTEXITCODE -ne 0) { throw "signtool falló con código $LASTEXITCODE" }
+            } finally {
+              Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+            }
+            "Windows: Vela.exe firmado con Authenticode." | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          } else {
+            "Windows: sin secretos WINDOWS_CERT_PFX_BASE64 / WINDOWS_CERT_PASSWORD; artefacto SIN FIRMAR." | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          }
+          $tag = "${{ github.ref_name }}"
+          $zip = "Vela-$tag-windows-x64.zip"
           Compress-Archive -Path dist/* -DestinationPath $zip -Force
           $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
           "$hash  $zip" | Set-Content -Encoding ascii "$zip.sha256"
           Get-Content "$zip.sha256"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: vela-windows-x64
           path: |
@@ -47,20 +73,23 @@ jobs:
   linux:
     name: Linux x86_64
     runs-on: ubuntu-latest
+    env:
+      GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+      GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Dependencias
         run: |
           sudo apt-get update
           sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libssl-dev \
             libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
       - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2.9.3
 
       - name: Compilar release
         run: cargo build --release --locked
 
-      - name: Empaquetar y firmar con SHA-256
+      - name: Empaquetar, firmar con SHA-256 y GPG opcional
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
@@ -71,22 +100,108 @@ jobs:
           cp LICENSE NOTICE README.md CHANGELOG.md dist/
           tar -czf "$FILE" -C dist .
           sha256sum "$FILE" > "$FILE.sha256"
+          if [ -n "${GPG_PRIVATE_KEY:-}" ] && [ -n "${GPG_PASSPHRASE:-}" ]; then
+            printf '%s' "$GPG_PRIVATE_KEY" | base64 -d | gpg --batch --import
+            echo "$GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --armor --detach-sign "$FILE"
+            echo "$GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --armor --detach-sign "$FILE.sha256"
+            echo "Linux: artefactos firmados con GPG." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Linux: sin secretos GPG_PRIVATE_KEY / GPG_PASSPHRASE; artefactos SIN FIRMA GPG." >> "$GITHUB_STEP_SUMMARY"
+          fi
           cat "$FILE.sha256"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: vela-linux-x64
           path: |
             Vela-*-linux-x64.tar.gz
             Vela-*-linux-x64.tar.gz.sha256
+            Vela-*-linux-x64.tar.gz.asc
+            Vela-*-linux-x64.tar.gz.sha256.asc
+
+  macos:
+    name: macOS universal
+    runs-on: macos-latest
+    env:
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+      APPLE_CERT_PASS: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2.9.3
+
+      - name: Compilar release
+        run: cargo build --release --locked
+
+      - name: Empaquetar, firmar y notarizar (si hay credenciales)
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          APP="dist/Vela.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp target/release/vela-ide "$APP/Contents/MacOS/Vela"
+          chmod +x "$APP/Contents/MacOS/Vela"
+          cp LICENSE NOTICE README.md CHANGELOG.md "$APP/Contents/Resources/"
+          cat > "$APP/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleName</key><string>Vela</string>
+            <key>CFBundleDisplayName</key><string>Vela</string>
+            <key>CFBundleIdentifier</key><string>dev.jmarc.vela</string>
+            <key>CFBundleVersion</key><string>${TAG#v}</string>
+            <key>CFBundleShortVersionString</key><string>${TAG#v}</string>
+            <key>CFBundleExecutable</key><string>Vela</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict></plist>
+          EOF
+          FILE="Vela-${TAG}-macos-x64.tar.gz"
+          if [ -n "${APPLE_CERTIFICATE:-}" ] && [ -n "${APPLE_CERT_PASS:-}" ] && [ -n "${APPLE_SIGNING_IDENTITY:-}" ] && [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ] && [ -n "${APPLE_APP_PASSWORD:-}" ]; then
+            KEYCHAIN="$RUNNER_TEMP/vela-signing.keychain-db"
+            CERT="$RUNNER_TEMP/vela-cert.p12"
+            echo "$APPLE_CERTIFICATE" | base64 --decode > "$CERT"
+            security create-keychain -p "$APPLE_CERT_PASS" "$KEYCHAIN"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN"
+            security unlock-keychain -p "$APPLE_CERT_PASS" "$KEYCHAIN"
+            security import "$CERT" -P "$APPLE_CERT_PASS" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+            security set-key-partition-list -S apple-tool:,apple: -k "$APPLE_CERT_PASS" "$KEYCHAIN"
+            security list-keychain -d user -s "$KEYCHAIN"
+            codesign --force --deep --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$APP/Contents/MacOS/Vela"
+            codesign --force --deep --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$APP"
+            ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/notarize.zip"
+            xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+            xcrun stapler staple "$APP"
+            rm -f "$CERT" "$KEYCHAIN" "$RUNNER_TEMP/notarize.zip"
+            echo "macOS: app firmada, notarizada y con staple." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "macOS: faltan secretos Apple; app SIN FIRMAR ni NOTARIZAR." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          tar -czf "$FILE" -C dist Vela.app
+          shasum -a 256 "$FILE" > "$FILE.sha256"
+          cat "$FILE.sha256"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vela-macos-x64
+          path: |
+            Vela-*-macos-x64.tar.gz
+            Vela-*-macos-x64.tar.gz.sha256
 
   publish:
     name: Publicar release
-    needs: [windows, linux]
+    needs: [windows, linux, macos]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: release
           merge-multiple: true
@@ -94,22 +209,32 @@ jobs:
       - name: Listar archivos a publicar
         run: ls -lh release
 
-      - name: Crear release de GitHub
-        uses: softprops/action-gh-release@v2
-        with:
-          files: release/*
-          fail_on_unmatched_files: true
-          body: |
-            **Vela ${{ github.ref_name }}** — IDE nativo, local-first, escrito en Rust + egui.
+      - name: Crear o actualizar release de GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<EOF
+          **Vela ${TAG}** — IDE nativo, local-first, escrito en Rust + egui.
 
-            Sin instalador ni webview. Elige tu plataforma y verifica la descarga con el archivo `.sha256` adjunto:
+          Sin instalador ni webview. Verifica tu descarga con el archivo `.sha256` adjunto:
 
-            - **Windows 10/11 x64**: descomprime `Vela-${{ github.ref_name }}-windows-x64.zip` y ejecuta `Vela.exe`.
-            - **Linux x64**: extrae `Vela-${{ github.ref_name }}-linux-x64.tar.gz` y ejecuta `./vela` (requiere GTK 3, X11/Wayland y OpenSSL del sistema).
+          - **Windows 10/11 x64**: descomprime \`Vela-${TAG}-windows-x64.zip\` y ejecuta \`Vela.exe\`.
+          - **Linux x64**: extrae \`Vela-${TAG}-linux-x64.tar.gz\` y ejecuta \`./vela\` (requiere GTK 3, X11/Wayland y OpenSSL del sistema).
+          - **macOS x64**: extrae \`Vela-${TAG}-macos-x64.tar.gz\` y abre \`Vela.app\` (puede requerir permitir la app si el build no está firmado).
 
-            Novedades principales:
-            - Depurador visual de Python: puntos de interrupción (`F9`), paso (`F10`), entrar (`F11`), continuar (`F5`), pila de llamadas, variables locales con cambios resaltados, traza clicable y salida del programa.
-            - Navegación de código, diagnósticos de Rust, atajos configurables y tareas editables.
-            - Panel de git con diff completo, commits y estado de rama.
+          Novedades:
+          - Depurador visual para Python, JavaScript y TypeScript (\`F5\`, \`F9\`, \`F10\`, \`F11\`, \`Shift+F5\`).
+          - Diagnóstico multilingüe para Rust, Python, JS/TS y JSON.
+          - Editor dividido en dos paneles con \`Ctrl+Alt+S\`.
+          - Artefactos firmados/notarizados cuando el repositorio tiene las credenciales configuradas; consulta \`docs/RELEASE.md\`.
 
-            Creado por Juan Marcos Bravo Medina (JMarc) · https://linktr.ee/iam_jmarc
+          Creado por Juan Marcos Bravo Medina (JMarc) — https://linktr.ee/iam_jmarc
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Vela $TAG" --notes-file notes.md
+            gh release upload "$TAG" release/* --clobber
+          else
+            gh release create "$TAG" release/* --title "Vela $TAG" --notes-file notes.md --verify-tag
+          fi

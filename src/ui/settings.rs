@@ -1,4 +1,4 @@
-use egui::{Context, FontId, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui, Vec2};
+use egui::{FontId, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui, Vec2};
 
 use crate::ai;
 use crate::app::{MainView, ToastKind, VelaApp};
@@ -469,7 +469,7 @@ fn section(ui: &mut Ui, p: &Palette, title: &str, desc: &str) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
     ui.painter().line_segment(
         [rect.left_center(), rect.right_center()],
-        Stroke::new(1.0, p.line_soft),
+        Stroke::new(1.0_f32, p.line_soft),
     );
     ui.add_space(6.0);
 }
@@ -494,7 +494,7 @@ fn wrap(ui: &mut Ui, p: &Palette, label: &str, add: impl FnOnce(&mut Ui)) {
 fn author(ui: &mut Ui, p: &Palette) {
     egui::Frame::none()
         .fill(p.bg_elev)
-        .stroke(Stroke::new(1.0, p.line))
+        .stroke(Stroke::new(1.0_f32, p.line))
         .rounding(egui::Rounding::same(theme::R_LG))
         .inner_margin(egui::Margin::symmetric(16.0, 13.0))
         .show(ui, |ui| {

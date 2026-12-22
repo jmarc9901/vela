@@ -1,4 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// Algunas APIs y helpers de UI son andamiaje de módulos en evolución; se
+// conservan para no romper extensiones y se limpian cuando dejan de usarse.
+#![allow(dead_code)]
 
 mod ai;
 mod app;

@@ -24,10 +24,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Instalar dependencias de sistema (Linux)
         if: runner.os == 'Linux'
@@ -40,14 +40,12 @@ jobs:
         with:
           components: rustfmt, clippy
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2.9.3
 
       - name: Formato
         run: cargo fmt --all -- --check
 
       - name: Clippy
-        # Aún quedan avisos de código muerto en módulos en desarrollo; no bloqueamos el CI
-        # hasta que el lint esté limpio. Los errores reales sí fallan.
         run: cargo clippy --all-targets
 
       - name: Compilar

@@ -3,6 +3,48 @@
 Todas las versiones notables de Vela. Formato basado en Keep a Changelog; versionado
 semántico mientras el proyecto lo permita.
 
+## [0.3.0] — 2026-12-21
+
+Depurador visual para JavaScript/TypeScript, diagnóstico multilingüe, editor dividido, CI macOS, firma condicional y limpieza total de avisos.
+
+### Añadido
+
+- **Depurador visual para JavaScript y TypeScript** (`src/debugger.rs`): host embebido con el
+  inspector de Node (`inspector.Session`), sin DAP ni dependencias npm. Reutiliza el mismo panel,
+  atajos, puntos de interrupción persistentes, pila, variables con cambios, traza y salida que el
+  trazador de Python. Se detecta por extensión (`.js`, `.mjs`, `.cjs`, `.ts`, `.tsx`) y se puede
+  forzar el ejecutable con `VELA_NODE`. Test end-to-end real incluido (se omite si no hay Node).
+- **Diagnóstico multilingüe** (`src/diagnostics.rs`): el archivo activo se diagnostica según su
+  extensión —`cargo check` para Rust, `ast.parse` de Python, `node --check` para JavaScript,
+  `tsc --noEmit` para TypeScript si está instalado y validación sintáctica de JSON— en un hilo
+  aparte, con filas clicables.
+- **Editor dividido** en dos paneles (`Ctrl+Alt+S` o botón en la barra de pestañas), con foco por
+  panel, estado de edición independiente y soporte para abrir/cambiar/cerrar pestañas sin
+  duplicar la misma pestaña en ambos lados.
+- **CI y release macOS** (`macos-latest`), además de Windows y Linux.
+- **Firma y notarización condicionales** en el workflow de release: Authenticode en Windows, GPG
+  opcional en Linux y codesign + notarytool + staple en macOS cuando existen los secretos;
+  documentado en [`docs/RELEASE.md`](docs/RELEASE.md).
+
+### Cambiado
+
+- Acciones actualizadas a versiones con Node 24 (`actions/checkout@v7`,
+  `actions/upload-artifact@v7`, `actions/download-artifact@v8`); la publicación usa `gh release`
+  en lugar de una acción de terceros.
+- Eliminados los avisos de future-incompatibility de literales `f32`, los avisos de Clippy y los
+  avisos de código muerto de la build (0 avisos en `cargo clippy --all-targets`).
+- Versión `0.3.0`; descripción del paquete actualizada.
+
+### Conocido
+
+- El LSP completo, el depurador nativo de Rust y el multi-workspace en una ventana siguen
+  pendientes.
+- El host de Node soporta programas síncronos y asíncronos que terminen pronto; tras cargar el
+  módulo espera 80 ms antes de cerrar el proceso.
+- Sin certificados configurados, los artefactos se publican sin firmar ni notarizar.
+
+---
+
 ## [0.2.0] — 2026-12-21
 
 Depurador visual de Python, navegación de código, diagnósticos básicos y flujos de trabajo editables sin tocar el código oficial.

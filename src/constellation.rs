@@ -22,11 +22,13 @@ pub struct GraphEdge {
     pub b: usize,
 }
 
+type GraphResult = (Vec<GraphNode>, Vec<GraphEdge>, u128, usize);
+
 pub struct ConstellationState {
     pub nodes: Vec<GraphNode>,
     pub edges: Vec<GraphEdge>,
     pub building: bool,
-    pub rx: Option<Receiver<(Vec<GraphNode>, Vec<GraphEdge>, u128, usize)>>,
+    pub rx: Option<Receiver<GraphResult>>,
     pub zoom: f32,
     pub pan: Vec2,
     pub hover: Option<usize>,
@@ -101,7 +103,7 @@ impl ConstellationState {
             *map.entry(n.ext.clone()).or_insert(0) += 1;
         }
         let mut v: Vec<(String, usize)> = map.into_iter().collect();
-        v.sort_by(|a, b| b.1.cmp(&a.1));
+        v.sort_by_key(|x| std::cmp::Reverse(x.1));
         v
     }
 }
@@ -169,7 +171,7 @@ fn build(
         }
     }
 
-    files.sort_by(|a, b| b.mtime.cmp(&a.mtime));
+    files.sort_by_key(|x| std::cmp::Reverse(x.mtime));
     files.truncate(max_nodes.max(20));
 
     let index: HashMap<String, usize> = files
@@ -444,7 +446,7 @@ pub fn paint(
     while x < rect.right() {
         painter.line_segment(
             [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],
-            Stroke::new(1.0, col.gamma_multiply(0.35)),
+            Stroke::new(1.0_f32, col.gamma_multiply(0.35)),
         );
         x += step;
     }
@@ -452,7 +454,7 @@ pub fn paint(
     while y < rect.bottom() {
         painter.line_segment(
             [Pos2::new(rect.left(), y), Pos2::new(rect.right(), y)],
-            Stroke::new(1.0, col.gamma_multiply(0.35)),
+            Stroke::new(1.0_f32, col.gamma_multiply(0.35)),
         );
         y += step;
     }
@@ -514,7 +516,7 @@ pub fn paint(
             continue;
         }
         let alpha = (1.0 - (d / (rect.width() * 1.6))).clamp(0.06, 0.4);
-        painter.line_segment([a, b], Stroke::new(0.9, p.blue.gamma_multiply(alpha)));
+        painter.line_segment([a, b], Stroke::new(0.9_f32, p.blue.gamma_multiply(alpha)));
     }
 
     let pointer = resp.hover_pos();
@@ -534,7 +536,7 @@ pub fn paint(
         painter.circle_filled(pos, rad * 2.4, glow);
         painter.circle_filled(pos, rad, color.gamma_multiply(0.45 + 0.55 * n.heat));
         if st.hover == Some(i) {
-            painter.circle_stroke(pos, rad + 3.0, Stroke::new(1.2, p.accent));
+            painter.circle_stroke(pos, rad + 3.0, Stroke::new(1.2_f32, p.accent));
         }
     }
     st.hover = hover;
@@ -593,7 +595,7 @@ pub fn paint(
         painter.rect_stroke(
             box_rect,
             egui::Rounding::same(theme::R_MD),
-            Stroke::new(1.0, p.line),
+            Stroke::new(1.0_f32, p.line),
         );
         painter.text(
             box_rect.center(),

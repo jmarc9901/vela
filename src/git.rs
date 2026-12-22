@@ -7,6 +7,7 @@ pub struct GitChange {
     pub path: String,
 }
 
+#[derive(Default)]
 pub struct GitState {
     pub repo: bool,
     pub branch: String,
@@ -14,19 +15,6 @@ pub struct GitState {
     pub error: Option<String>,
     pub log: Vec<String>,
     pub last: Option<std::time::Instant>,
-}
-
-impl Default for GitState {
-    fn default() -> Self {
-        Self {
-            repo: false,
-            branch: String::new(),
-            changes: Vec::new(),
-            error: None,
-            log: Vec::new(),
-            last: None,
-        }
-    }
 }
 
 impl GitState {
@@ -85,7 +73,7 @@ impl GitState {
             if let Ok(text) = std::fs::read_to_string(root.join(rel)) {
                 let mut s = String::from("(archivo nuevo sin seguimiento)\n");
                 for line in text.lines().take(400) {
-                    s.push_str("+");
+                    s.push('+');
                     s.push_str(line);
                     s.push('\n');
                 }

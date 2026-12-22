@@ -44,7 +44,7 @@ fn header(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
         "session" => ("Sesión", "bitácora y trabajo abierto"),
         "plugins" => ("Plugins", "procesos externos, permiso explícito"),
         "references" => ("Referencias", "símbolo, usos y diagnóstico"),
-        "debug" => ("Depurador", "traza visual de Python"),
+        "debug" => ("Depurador", "traza visual Python / JS / TS"),
         "console" => ("Consola", "tareas del proyecto"),
         _ => ("Explorador", "tu carpeta de trabajo"),
     };
@@ -658,7 +658,7 @@ fn plugins_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
         let trusted = app.plugins.is_trusted(m, &app.settings);
         egui::Frame::none()
             .fill(p.bg_elev)
-            .stroke(Stroke::new(1.0, p.line_soft))
+            .stroke(Stroke::new(1.0_f32, p.line_soft))
             .rounding(Rounding::same(theme::R_MD))
             .inner_margin(egui::Margin::symmetric(8.0, 7.0))
             .show(ui, |ui| {
@@ -707,10 +707,8 @@ fn plugins_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
                         if w::primary_button(ui, p, "Revisar permisos").clicked() {
                             start = Some(i);
                         }
-                    } else if !running {
-                        if w::ghost_button(ui, p, "Iniciar").clicked() {
-                            start = Some(i);
-                        }
+                    } else if !running && w::ghost_button(ui, p, "Iniciar").clicked() {
+                        start = Some(i);
                     }
                     ui.label(
                         egui::RichText::new(truncate(&d.dir.to_string_lossy(), 38))
@@ -975,7 +973,7 @@ fn references_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
         if w::ghost_button(ui, p, "F2 · renombrar").clicked() {
             app.actions.push(Action::RenameSymbol);
         }
-        if w::ghost_button(ui, p, "cargo check").clicked() {
+        if w::ghost_button(ui, p, "diagnosticar").clicked() {
             app.actions.push(Action::RunDiagnostics);
         }
     });
@@ -1105,13 +1103,13 @@ fn references_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
             );
             if running {
                 ui.label(
-                    egui::RichText::new("cargo check en curso…")
+                    egui::RichText::new(last_message.to_string())
                         .size(10.5)
                         .color(p.amber),
                 );
             } else if diagnostics.is_empty() {
                 ui.label(
-                    egui::RichText::new("Sin resultados. Ejecuta cargo check (Ctrl+Shift+D).")
+                    egui::RichText::new("Sin resultados. Ejecuta diagnóstico (Ctrl+Shift+D).")
                         .size(10.5)
                         .color(p.text_faint),
                 );
@@ -1300,7 +1298,7 @@ fn debug_panel(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
                 ui.add_space(2.0);
                 ui.label(
                     egui::RichText::new(
-                        "Rust y otros lenguajes siguen usando cargo check (Ctrl+Shift+D) y la consola de tareas.",
+                        "Diagnóstico multilingüe: Rust, Python, JS/TS y JSON (Ctrl+Shift+D).",
                     )
                     .size(9.5)
                     .color(p.text_faint),
