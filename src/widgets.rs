@@ -22,7 +22,7 @@ pub fn icon_button(ui: &mut Ui, p: &Palette, icon: Icon, size: f32, active: bool
     resp
 }
 
-pub fn text_button(ui: &mut Ui, p: &Palette, label: &str, color: Color32) -> Response {
+pub fn text_button(ui: &mut Ui, _p: &Palette, label: &str, color: Color32) -> Response {
     ui.add(
         egui::Button::new(RichText::new(label).color(color).size(12.0))
             .fill(Color32::TRANSPARENT)
@@ -45,7 +45,7 @@ pub fn ghost_button(ui: &mut Ui, p: &Palette, label: &str) -> Response {
     ui.add(
         egui::Button::new(RichText::new(label).color(p.text).size(12.0))
             .fill(p.bg_input)
-            .stroke(Stroke::new(1.0, p.line))
+            .stroke(Stroke::new(1.0_f32, p.line))
             .rounding(Rounding::same(theme::R_MD)),
     )
 }
@@ -107,7 +107,7 @@ pub fn chip(ui: &mut Ui, p: &Palette, label: &str, selected: bool) -> Response {
     ui.painter().rect_filled(rect, Rounding::same(11.0), bg);
     if selected {
         ui.painter()
-            .rect_stroke(rect, Rounding::same(11.0), Stroke::new(1.0, p.accent));
+            .rect_stroke(rect, Rounding::same(11.0), Stroke::new(1.0_f32, p.accent));
     }
     ui.painter().text(
         rect.center(),
@@ -119,7 +119,7 @@ pub fn chip(ui: &mut Ui, p: &Palette, label: &str, selected: bool) -> Response {
     resp
 }
 
-pub fn badge(ui: &mut Ui, p: &Palette, text: &str, fg: Color32, bg: Color32) {
+pub fn badge(ui: &mut Ui, _p: &Palette, text: &str, fg: Color32, bg: Color32) {
     let font = FontId::proportional(10.0);
     let galley = ui
         .painter()
@@ -146,7 +146,7 @@ pub fn separator(ui: &mut Ui, p: &Palette) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
     ui.painter().line_segment(
         [rect.left_center(), rect.right_center()],
-        Stroke::new(1.0, p.line_soft),
+        Stroke::new(1.0_f32, p.line_soft),
     );
 }
 
@@ -171,7 +171,7 @@ pub fn logo(painter: &egui::Painter, rect: egui::Rect, p: &Palette) {
     let bottom = c.y + w * 0.30;
     painter.line_segment(
         [egui::pos2(mast_x, top), egui::pos2(mast_x, bottom)],
-        Stroke::new(1.6, p.accent),
+        Stroke::new(1.6_f32, p.accent),
     );
     let sail = vec![
         egui::pos2(mast_x - w * 0.02, top + w * 0.06),
@@ -181,14 +181,14 @@ pub fn logo(painter: &egui::Painter, rect: egui::Rect, p: &Palette) {
     painter.add(egui::Shape::convex_polygon(
         sail,
         p.accent.gamma_multiply(0.16),
-        Stroke::new(1.0, p.accent.gamma_multiply(0.55)),
+        Stroke::new(1.0_f32, p.accent.gamma_multiply(0.55)),
     ));
     painter.line_segment(
         [
             egui::pos2(mast_x - w * 0.26, bottom + w * 0.06),
             egui::pos2(mast_x + w * 0.02, bottom + w * 0.06),
         ],
-        Stroke::new(1.6, p.blue.gamma_multiply(0.8)),
+        Stroke::new(1.6_f32, p.blue.gamma_multiply(0.8)),
     );
     for (dx, dy, r) in [
         (-0.12, -0.10, 0.032),
@@ -234,7 +234,7 @@ pub fn markdown(ui: &mut Ui, p: &Palette, text: &str, allow_apply: bool) -> Mark
         if tr.starts_with("```") {
             let info = tr.trim_start_matches('`').trim().to_string();
             let mut code = String::new();
-            while let Some(l) = lines.next() {
+            for l in lines.by_ref() {
                 if l.trim_start().starts_with("```") {
                     break;
                 }
@@ -250,7 +250,7 @@ pub fn markdown(ui: &mut Ui, p: &Palette, text: &str, allow_apply: bool) -> Mark
                 .to_string();
             egui::Frame::none()
                 .fill(p.bg_input)
-                .stroke(Stroke::new(1.0, p.line_soft))
+                .stroke(Stroke::new(1.0_f32, p.line_soft))
                 .rounding(Rounding::same(theme::R_MD))
                 .inner_margin(egui::Margin::symmetric(10.0, 8.0))
                 .show(ui, |ui| {
@@ -310,23 +310,23 @@ pub fn markdown(ui: &mut Ui, p: &Palette, text: &str, allow_apply: bool) -> Mark
             continue;
         }
 
-        if tr.starts_with("### ") {
+        if let Some(rest) = tr.strip_prefix("### ") {
             ui.label(
-                RichText::new(tr[4..].to_string())
+                RichText::new(rest.to_string())
                     .size(12.5)
                     .strong()
                     .color(p.text),
             );
-        } else if tr.starts_with("## ") {
+        } else if let Some(rest) = tr.strip_prefix("## ") {
             ui.label(
-                RichText::new(tr[3..].to_string())
+                RichText::new(rest.to_string())
                     .size(13.5)
                     .strong()
                     .color(p.text),
             );
-        } else if tr.starts_with("# ") {
+        } else if let Some(rest) = tr.strip_prefix("# ") {
             ui.label(
-                RichText::new(tr[2..].to_string())
+                RichText::new(rest.to_string())
                     .size(14.5)
                     .strong()
                     .color(p.text),
@@ -356,7 +356,7 @@ fn widgets_apply(ui: &mut Ui, p: &Palette, label: &str) -> bool {
     ui.add(
         egui::Button::new(RichText::new(label).size(10.5).color(p.accent).strong())
             .fill(p.accent_soft)
-            .stroke(Stroke::new(1.0, p.accent.gamma_multiply(0.5)))
+            .stroke(Stroke::new(1.0_f32, p.accent.gamma_multiply(0.5)))
             .rounding(Rounding::same(theme::R_SM)),
     )
     .clicked()

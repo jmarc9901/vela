@@ -55,6 +55,7 @@ pub struct Running {
     rx: Receiver<String>,
 }
 
+#[derive(Default)]
 pub struct PluginHost {
     pub discovered: Vec<Discovered>,
     pub running: Vec<Running>,
@@ -62,19 +63,6 @@ pub struct PluginHost {
     pub events: Vec<PluginEvent>,
     pub error: Option<String>,
     pub root: Option<PathBuf>,
-}
-
-impl Default for PluginHost {
-    fn default() -> Self {
-        Self {
-            discovered: Vec::new(),
-            running: Vec::new(),
-            trust_prompt: None,
-            events: Vec::new(),
-            error: None,
-            root: None,
-        }
-    }
 }
 
 impl PluginHost {

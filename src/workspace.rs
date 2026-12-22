@@ -15,6 +15,7 @@ pub struct FileNode {
     pub depth: usize,
 }
 
+#[derive(Default)]
 pub struct Workspace {
     pub root: Option<PathBuf>,
     pub name: String,
@@ -24,21 +25,6 @@ pub struct Workspace {
     scan_rx: Option<Receiver<Vec<FileNode>>>,
     pub version: u64,
     pub error: Option<String>,
-}
-
-impl Default for Workspace {
-    fn default() -> Self {
-        Self {
-            root: None,
-            name: String::new(),
-            nodes: Vec::new(),
-            expanded: HashSet::new(),
-            scanning: false,
-            scan_rx: None,
-            version: 0,
-            error: None,
-        }
-    }
 }
 
 impl Workspace {

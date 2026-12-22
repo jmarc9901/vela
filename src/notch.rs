@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use egui::{Color32, FontId, Pos2, Rect, Stroke, Ui, Vec2};
+use egui::{Color32, FontId, Pos2, Stroke, Vec2};
 
 use crate::theme::Palette;
 
@@ -58,7 +58,7 @@ pub fn show(ctx: &egui::Context, data: NotchData, p: Palette) -> bool {
                 painter.rect_stroke(
                     rect,
                     egui::Rounding::same(22.0),
-                    Stroke::new(1.0, palette.line),
+                    Stroke::new(1.0_f32, palette.line),
                 );
 
                 let mut x = rect.left() + 18.0;
@@ -67,7 +67,7 @@ pub fn show(ctx: &egui::Context, data: NotchData, p: Palette) -> bool {
                 // vela
                 painter.line_segment(
                     [Pos2::new(x, cy - 10.0), Pos2::new(x, cy + 10.0)],
-                    Stroke::new(1.5, palette.accent),
+                    Stroke::new(1.5_f32, palette.accent),
                 );
                 painter.add(egui::Shape::convex_polygon(
                     vec![
@@ -104,7 +104,7 @@ pub fn show(ctx: &egui::Context, data: NotchData, p: Palette) -> bool {
 
                 {
                     let d = Pos2::new(x, cy);
-                    painter.circle_stroke(d, 5.0, Stroke::new(1.2, palette.blue));
+                    painter.circle_stroke(d, 5.0, Stroke::new(1.2_f32, palette.blue));
                     painter.circle_filled(Pos2::new(d.x - 2.0, d.y - 1.0), 1.4, palette.blue);
                     painter.circle_filled(Pos2::new(d.x + 2.0, d.y + 1.0), 1.4, palette.blue);
                     x += 14.0;
@@ -134,7 +134,7 @@ pub fn show(ctx: &egui::Context, data: NotchData, p: Palette) -> bool {
                 // separador
                 painter.line_segment(
                     [Pos2::new(x, cy - 9.0), Pos2::new(x, cy + 9.0)],
-                    Stroke::new(1.0, palette.line_soft),
+                    Stroke::new(1.0_f32, palette.line_soft),
                 );
                 x += 14.0;
 

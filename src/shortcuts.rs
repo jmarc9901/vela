@@ -60,6 +60,11 @@ pub const DEFS: &[ShortcutDef] = &[
         default: "Ctrl+Tab",
     },
     ShortcutDef {
+        id: "view.split",
+        label: "Dividir / unir editor",
+        default: "Ctrl+Alt+S",
+    },
+    ShortcutDef {
         id: "sidebar.toggle",
         label: "Mostrar/ocultar barra lateral",
         default: "Ctrl+B",
@@ -193,9 +198,7 @@ pub fn parse(text: &str) -> Option<(Modifiers, Key)> {
                     return None;
                 }
                 key = Key::from_name(part).or_else(|| Key::from_name(&low));
-                if key.is_none() {
-                    return None;
-                }
+                key?;
             }
         }
     }

@@ -217,6 +217,175 @@ if __name__ == "__main__":
     sys.exit(main())
 "##;
 
+/// Host de Node que usa el inspector integrado. El programa objetivo se carga
+/// en el mismo proceso, pero su stdout se redirige a stderr para no mezclarlo
+/// con el protocolo JSON. Mientras está pausado lee comandos de stdin de forma
+/// síncrona: el hilo de JavaScript está detenido por el inspector, así que no
+/// hay carrera con el bucle de eventos.
+const NODE_HOST: &str = r##"
+const inspector = require('inspector');
+const fs = require('fs');
+const path = require('path');
+const { pathToFileURL, fileURLToPath } = require('url');
+
+const target = path.resolve(process.argv[1]);
+const root = path.resolve(process.env.VELA_ROOT || process.cwd());
+const rel = path.relative(root, target).replace(/\\/g, '/');
+const targetUrl = pathToFileURL(target).href;
+const session = new inspector.Session();
+session.connect();
+
+const scripts = new Map();
+let userBps = [];
+let initialBp = null;
+let lastCmd = 'step';
+
+function out(obj) {
+  fs.writeSync(1, JSON.stringify(obj) + '\n');
+}
+
+function post(method, params) {
+  return new Promise((resolve) => session.post(method, params || {}, (err, res) => resolve({ err, res })));
+}
+
+function scriptRel(scriptId) {
+  const url = scripts.get(scriptId);
+  if (!url || !url.startsWith('file:')) return null;
+  try {
+    const abs = fileURLToPath(url);
+    const r = path.relative(root, abs).replace(/\\/g, '/');
+    if (!r || r === '..' || r.startsWith('../') || path.isAbsolute(r)) return null;
+    return r;
+  } catch (_) {
+    return null;
+  }
+}
+
+function valueText(v) {
+  if (!v) return '<undefined>';
+  if (Object.prototype.hasOwnProperty.call(v, 'value')) {
+    if (typeof v.value === 'string') return JSON.stringify(v.value);
+    if (v.value === null) return 'null';
+    return String(v.value);
+  }
+  return v.description || v.type || '<objeto>';
+}
+
+async function localsOf(frame) {
+  const items = [];
+  const seen = new Set();
+  const skip = new Set(['exports', 'module', 'require', '__filename', '__dirname', 'arguments', 'global', 'globalThis']);
+  for (const scope of frame.scopeChain || []) {
+    if (!['local', 'block', 'closure'].includes(scope.type)) continue;
+    const r = await post('Runtime.getProperties', { objectId: scope.object.objectId, ownProperties: true });
+    if (!r.res || !r.res.result) continue;
+    for (const p of r.res.result) {
+      if (p.name === 'this' || skip.has(p.name) || p.name.startsWith('__') || seen.has(p.name)) continue;
+      seen.add(p.name);
+      items.push([p.name, p.get ? '<getter>' : valueText(p.value)]);
+    }
+  }
+  items.sort((a, b) => a[0].localeCompare(b[0]));
+  return items;
+}
+
+async function applyBps(raw) {
+  for (const id of userBps) {
+    try { await post('Debugger.removeBreakpoint', { breakpointId: id }); } catch (_) {}
+  }
+  userBps = [];
+  let data = {};
+  try { data = JSON.parse(raw || '{}'); } catch (_) { return; }
+  for (const [file, lines] of Object.entries(data)) {
+    if (!Array.isArray(lines)) continue;
+    const abs = path.resolve(root, file);
+    const url = pathToFileURL(abs).href;
+    for (const line of lines) {
+      const r = await post('Debugger.setBreakpointByUrl', { lineNumber: Math.max(0, Number(line) - 1), url });
+      if (r.res && r.res.breakpointId) userBps.push(r.res.breakpointId);
+    }
+  }
+}
+
+async function waitForCommand() {
+  while (true) {
+    const buf = Buffer.alloc(65536);
+    let n = 0;
+    try { n = fs.readSync(0, buf, 0, buf.length, null); } catch (_) { n = 0; }
+    if (!n) process.exit(0);
+    const line = buf.toString('utf8', 0, n).trim();
+    if (!line) continue;
+    const sp = line.indexOf(' ');
+    const cmd = sp < 0 ? line : line.slice(0, sp);
+    const arg = sp < 0 ? '' : line.slice(sp + 1);
+    if (cmd === 'bps') { await applyBps(arg); continue; }
+    if (cmd === 'stop') process.exit(0);
+    lastCmd = cmd;
+    if (cmd === 'next') await post('Debugger.stepOver');
+    else if (cmd === 'step') await post('Debugger.stepInto');
+    else if (cmd === 'continue') await post('Debugger.resume');
+    else continue;
+    return;
+  }
+}
+
+session.on('Debugger.scriptParsed', (m) => {
+  if (m.params && m.params.url) scripts.set(m.params.scriptId, m.params.url);
+});
+
+session.on('Debugger.paused', async (m) => {
+  if (initialBp) {
+    try { await post('Debugger.removeBreakpoint', { breakpointId: initialBp }); } catch (_) {}
+    initialBp = null;
+  }
+  const frames = (m.params && m.params.callFrames) || [];
+  const top = frames[0];
+  if (!top) { await post('Debugger.resume'); return; }
+  const topFile = scriptRel(top.location.scriptId) || rel;
+  const topLine = (top.location.lineNumber || 0) + 1;
+  const stack = [];
+  for (const f of frames) {
+    const file = scriptRel(f.location.scriptId);
+    if (!file) continue;
+    stack.push({ file, line: (f.location.lineNumber || 0) + 1, func: f.functionName || '(anónimo)' });
+  }
+  if (!stack.length) stack.push({ file: topFile, line: topLine, func: top.functionName || '(anónimo)' });
+  const locals = await localsOf(top);
+  const hit = m.params && m.params.hitBreakpoints && m.params.hitBreakpoints.length;
+  const reason = m.params && m.params.reason === 'exception' ? 'exception' : (hit ? 'breakpoint' : (lastCmd === 'next' || lastCmd === 'step' ? lastCmd : 'step'));
+  const snap = {
+    kind: 'paused', reason, file: topFile, line: topLine,
+    func: top.functionName || '(anónimo)', locals, stack
+  };
+  if (reason === 'exception' && m.params && m.params.data) snap.exception = String(m.params.data.description || m.params.data.value || 'excepción');
+  out(snap);
+  await waitForCommand();
+});
+
+(async () => {
+  await post('Debugger.enable');
+  await post('Debugger.setPauseOnExceptions', { state: 'uncaught' });
+  const initial = await post('Debugger.setBreakpointByUrl', { lineNumber: 0, url: targetUrl });
+  if (initial.res && initial.res.breakpointId) initialBp = initial.res.breakpointId;
+  await applyBps(process.env.VELA_BPS || '{}');
+  process.stdout.write = process.stderr.write.bind(process.stderr);
+  process.on('uncaughtException', (e) => {
+    process.stderr.write((e && e.stack ? e.stack : String(e)) + '\n');
+    process.exit(1);
+  });
+  try {
+    require(target);
+  } catch (e) {
+    process.stderr.write((e && e.stack ? e.stack : String(e)) + '\n');
+    process.exit(1);
+  }
+  // Los programas asíncronos siguen vivos; el proceso termina cuando el bucle
+  // de eventos queda vacío. El límite evita que el inspector mantenga vivo el
+  // proceso indefinidamente.
+  setTimeout(() => process.exit(0), 80);
+})();
+"##;
+
 #[derive(Clone, Debug, Deserialize, Serialize, Default, PartialEq, Eq)]
 pub struct TraceFrame {
     #[serde(default)]
@@ -393,17 +562,29 @@ impl DebuggerState {
         if !target.is_file() {
             return Err(format!("El archivo {target_rel} no existe en disco"));
         }
-        if !target_rel.to_ascii_lowercase().ends_with(".py")
-            && !target_rel.to_ascii_lowercase().ends_with(".pyw")
-        {
-            return Err("El depurador visual ejecuta archivos Python (.py)".into());
+        let lower = target_rel.to_ascii_lowercase();
+        let is_python = lower.ends_with(".py") || lower.ends_with(".pyw");
+        let is_node = lower.ends_with(".js")
+            || lower.ends_with(".mjs")
+            || lower.ends_with(".cjs")
+            || lower.ends_with(".ts")
+            || lower.ends_with(".tsx");
+        if !is_python && !is_node {
+            return Err(
+                "El depurador visual ejecuta Python (.py), JavaScript (.js/.mjs/.cjs) y TypeScript (.ts/.tsx)"
+                    .into(),
+            );
         }
         self.stop();
         let bp_json = serde_json::to_string(&self.breakpoints).unwrap_or_else(|_| "{}".into());
-        let mut child = spawn_python(root, &target, &bp_json)?;
+        let mut child = if is_python {
+            spawn_python(root, &target, &bp_json)?
+        } else {
+            spawn_node(root, &target, &bp_json)?
+        };
         let stdin = child.stdin.take();
-        let stdout = child.stdout.take().ok_or("Python no abrió stdout")?;
-        let stderr = child.stderr.take().ok_or("Python no abrió stderr")?;
+        let stdout = child.stdout.take().ok_or("El depurador no abrió stdout")?;
+        let stderr = child.stderr.take().ok_or("El depurador no abrió stderr")?;
         let (tx, rx) = channel::<DebugEvent>();
 
         let tx_out = tx.clone();
@@ -672,6 +853,44 @@ fn spawn_python(root: &Path, target: &Path, bp_json: &str) -> Result<Child, Stri
     ))
 }
 
+fn spawn_node(root: &Path, target: &Path, bp_json: &str) -> Result<Child, String> {
+    let mut candidates: Vec<String> = Vec::new();
+    if let Ok(custom) = std::env::var("VELA_NODE") {
+        if !custom.trim().is_empty() {
+            candidates.push(custom);
+        }
+    }
+    candidates.push("node".into());
+    candidates.push("nodejs".into());
+
+    let mut last_err = String::new();
+    for program in candidates {
+        let mut cmd = Command::new(&program);
+        cmd.arg("-e")
+            .arg(NODE_HOST)
+            .arg(target)
+            .current_dir(root)
+            .env("VELA_ROOT", root)
+            .env("VELA_BPS", bp_json)
+            .env("NODE_OPTIONS", "--no-warnings")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        match cmd.spawn() {
+            Ok(child) => return Ok(child),
+            Err(e) => last_err = format!("{program}: {e}"),
+        }
+    }
+    Err(format!(
+        "No se pudo iniciar Node.js. Instálalo o define VELA_NODE. ({last_err})"
+    ))
+}
+
 fn clean_line(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut chars = line.chars().peekable();
@@ -679,7 +898,7 @@ fn clean_line(line: &str) -> String {
         if c == '\u{1b}' {
             if chars.peek() == Some(&'[') {
                 chars.next();
-                while let Some(n) = chars.next() {
+                for n in chars.by_ref() {
                     if n.is_ascii_alphabetic() {
                         break;
                     }
@@ -778,6 +997,69 @@ mod tests {
     }
 
     #[test]
+    fn flujo_pausa_breakpoint_y_variables_si_hay_node() {
+        if !node_available() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!(
+            "vela-dbg-node-{}-{}",
+            std::process::id(),
+            crate::settings::now_secs()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script =
+            "let a = 2;\nlet b = 3;\nconst total = a + b;\nconsole.log('resultado', total);\n";
+        std::fs::write(dir.join("calc.js"), script).unwrap();
+
+        let mut dbg = DebuggerState::default();
+        assert!(dbg.toggle_breakpoint(Some(&dir), "calc.js", 4));
+        dbg.start(&dir, "calc.js")
+            .expect("iniciar inspector de Node");
+
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        while !dbg.paused && Instant::now() < deadline {
+            let _ = dbg.poll();
+            std::thread::sleep(std::time::Duration::from_millis(15));
+        }
+        assert!(dbg.paused, "Node no pausó al arrancar");
+        assert_eq!(dbg.current_file, "calc.js");
+        assert_eq!(dbg.current_line, 1);
+
+        assert!(dbg.continue_run(), "enviar continue a Node");
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        while Instant::now() < deadline {
+            let _ = dbg.poll();
+            if dbg.paused && dbg.current_line == 4 {
+                break;
+            }
+            if !dbg.active {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(15));
+        }
+        assert!(dbg.paused, "no se alcanzó el breakpoint de Node");
+        assert_eq!(dbg.current_line, 4);
+        let vars: BTreeMap<_, _> = dbg.locals.iter().cloned().collect();
+        assert_eq!(vars.get("a").map(String::as_str), Some("2"));
+        assert_eq!(vars.get("b").map(String::as_str), Some("3"));
+        assert_eq!(vars.get("total").map(String::as_str), Some("5"));
+        assert!(dbg.trace.iter().any(|e| e.reason == "breakpoint"));
+
+        dbg.continue_run();
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        while dbg.active && Instant::now() < deadline {
+            let _ = dbg.poll();
+            std::thread::sleep(std::time::Duration::from_millis(15));
+        }
+        assert!(!dbg.active);
+        assert!(dbg
+            .output
+            .iter()
+            .any(|line| line.text.contains("resultado 5")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn flujo_pausa_breakpoint_y_variables_si_hay_python() {
         if !python_available() {
             return;
@@ -847,6 +1129,20 @@ mod tests {
         );
         dbg.stop();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn node_available() -> bool {
+        let mut cmd = Command::new("node");
+        cmd.arg("--version")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        cmd.status().map(|s| s.success()).unwrap_or(false)
     }
 
     fn python_available() -> bool {

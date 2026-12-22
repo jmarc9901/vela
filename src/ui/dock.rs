@@ -90,7 +90,7 @@ pub fn dock(app: &mut VelaApp, ctx: &Context) {
             if let Some(err) = app.ai.error.clone() {
                 egui::Frame::none()
                     .fill(p.red.gamma_multiply(0.08))
-                    .stroke(Stroke::new(1.0, p.red.gamma_multiply(0.4)))
+                    .stroke(Stroke::new(1.0_f32, p.red.gamma_multiply(0.4)))
                     .rounding(egui::Rounding::same(theme::R_MD))
                     .inner_margin(egui::Margin::symmetric(8.0, 6.0))
                     .show(ui, |ui| {
@@ -183,7 +183,7 @@ fn intro(ui: &mut Ui, p: &Palette) {
     ui.add_space(6.0);
     egui::Frame::none()
         .fill(p.bg_elev)
-        .stroke(Stroke::new(1.0, p.line_soft))
+        .stroke(Stroke::new(1.0_f32, p.line_soft))
         .rounding(egui::Rounding::same(theme::R_MD))
         .inner_margin(egui::Margin::symmetric(10.0, 9.0))
         .show(ui, |ui| {
@@ -205,7 +205,7 @@ fn intro(ui: &mut Ui, p: &Palette) {
 fn composer(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
     egui::Frame::none()
         .fill(p.bg_input)
-        .stroke(Stroke::new(1.0, p.line))
+        .stroke(Stroke::new(1.0_f32, p.line))
         .rounding(egui::Rounding::same(theme::R_LG))
         .inner_margin(egui::Margin::symmetric(9.0, 7.0))
         .show(ui, |ui| {
@@ -295,7 +295,7 @@ fn footer(app: &mut VelaApp, ui: &mut Ui, p: &Palette) {
         ui.add_space(4.0);
         egui::Frame::none()
             .fill(p.bg_elev)
-            .stroke(Stroke::new(1.0, p.line_soft))
+            .stroke(Stroke::new(1.0_f32, p.line_soft))
             .rounding(egui::Rounding::same(theme::R_MD))
             .inner_margin(egui::Margin::symmetric(8.0, 6.0))
             .show(ui, |ui| {

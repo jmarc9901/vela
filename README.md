@@ -55,22 +55,29 @@ Mientras el LSP completo llega, Vela incluye un núcleo propio que hace visible 
 entiende: un índice tolerante del archivo activo (Rust, Python, JavaScript/TypeScript y Go) que
 ignora comentarios, cadenas, palabras clave y BOM. Con él funcionan ir a definición (`F12`, doble
 clic o `Ctrl+clic`), buscar referencias (`Shift+F12`), renombrar con vista previa (`F2`) y
-completar identificadores (`Ctrl+Espacio`). Para Rust, `cargo check` corre en segundo plano y
-sus errores y avisos aparecen como filas clicables que saltan a la línea exacta.
+completar identificadores (`Ctrl+Espacio`). El diagnóstico (`Ctrl+Shift+D`) corre en segundo
+plano y muestra filas clicables que saltan a la línea exacta: `cargo check` para Rust, validación
+de sintaxis con Python (`ast.parse`), `node --check` para JavaScript, `tsc --noEmit` para
+TypeScript (si está instalado) y validación de JSON. El editor también se puede dividir en dos
+paneles con `Ctrl+Alt+S` (o el botón de columnas en la barra de pestañas); haz clic en un panel
+para darle el foco.
 
-### Depurador visual de Python
-Vela incluye un depurador propio basado en `sys.settrace`, sin DAP ni dependencias externas
-aparte de Python 3. Sobre un archivo `.py`, pulsa `F5` para iniciar: el editor abre el archivo
-activo, resalta la línea actual en la canaleta y marca los puntos de interrupción con un punto
-rojo. Desde el panel **Depurador** puedes continuar (`F5`), avanzar (`F10`), entrar en una
-llamada (`F11`), detener (`Shift+F5`) y alternar puntos de interrupción (`F9` o clic en el
-margen). Cada pausa actualiza la pila de llamadas, las variables locales —marcando con `★` las
-que cambiaron respecto al paso anterior—, una traza clicable con línea, función y resumen de
-variables, y la salida del programa. Los puntos de interrupción se guardan en
-`<proyecto>/.vela/breakpoints.json`.
+### Depurador visual (Python, JavaScript y TypeScript)
+Vela incluye un depurador propio sin DAP ni dependencias externas: `sys.settrace` embebido para
+Python y el inspector integrado de Node para JavaScript/TypeScript (`.js`, `.mjs`, `.cjs`, `.ts`,
+`.tsx`). Sobre un archivo soportado, pulsa `F5` para iniciar: el editor abre el archivo activo,
+resalta la línea actual en la canaleta y marca los puntos de interrupción con un punto rojo.
+Desde el panel **Depurador** puedes continuar (`F5`), avanzar (`F10`), entrar en una llamada
+(`F11`), detener (`Shift+F5`) y alternar puntos de interrupción (`F9` o clic en el margen). Cada
+pausa actualiza la pila de llamadas, las variables locales —marcando con `★` las que cambiaron
+respecto al paso anterior—, una traza clicable con línea, función y resumen de variables, y la
+salida del programa. Los puntos de interrupción se guardan en `<proyecto>/.vela/breakpoints.json`.
 
-Límites honestos: por ahora solo depura Python; el programa no debe leer de `stdin` durante la
-sesión y las excepciones pausan en modo paso. Rust sigue cubierto por `cargo check` y la consola.
+Límites honestos: Python requiere Python 3 en el `PATH` (o `VELA_PYTHON`); JavaScript/TypeScript
+requieren Node.js (o `VELA_NODE`) y el soporte de TypeScript depende de la versión de Node. El
+programa no debe leer de `stdin` durante la sesión; el host de Node corta programas asíncronos
+que sigan vivos tras 80 ms después de cargar el módulo. Rust sigue cubierto por diagnóstico,
+símbolos y consola, no por el depurador visual.
 
 ### Plugins aislados
 Cada plugin es un **proceso externo** que habla JSON-RPC por stdio. Puede estar escrito en
@@ -92,13 +99,13 @@ para vigilar el proyecto mientras trabajas en otra ventana.
 Vela está en desarrollo activo. Esta es la verdad, sin adornos:
 
 **Funciona hoy**
-- Editor con resaltado de sintaxis, gutter, búsqueda/reemplazo, undo/redo, selección múltiple de línea base.
+- Editor con resaltado de sintaxis, gutter, búsqueda/reemplazo, undo/redo, selección múltiple de línea base y vista dividida en dos paneles (`Ctrl+Alt+S`).
 - Árbol de proyecto, búsqueda de texto, pestañas, guardado, sesión persistente.
 - Command palette, ir a línea, paleta de archivos.
 - Constelación del proyecto.
 - Ir a definición, referencias, renombre y completado básico por archivo activo.
-- Diagnósticos de Rust con `cargo check` en el panel de referencias.
-- Depurador visual de Python: puntos de interrupción, pasos, pila, variables con cambios, traza y salida.
+- Diagnóstico multilingüe en el panel de referencias (Rust, Python, JS/TS y JSON).
+- Depurador visual para Python, JavaScript y TypeScript: puntos de interrupción, pasos, pila, variables con cambios, traza y salida.
 - Atajos configurables en Ajustes → Atajos.
 - Git por CLI: estado, diff, staging, commit e historial reciente.
 - Consola con tareas editables y persistentes en `.vela/tasks.json`.
@@ -108,11 +115,10 @@ Vela está en desarrollo activo. Esta es la verdad, sin adornos:
 
 **Todavía no**
 - LSP completo (resolución de tipos y módulos, autocompletado semántico entre archivos).
-- Diagnósticos para lenguajes distintos de Rust.
-- Depurador nativo para Rust y JavaScript/TypeScript (el depurador visual actual es de Python).
-- Splits de editor y multi-workspace en la misma ventana.
+- Depurador nativo para Rust (el depurador visual cubre Python y JS/TS).
+- Multi-workspace en la misma ventana (los splits de editor ya están disponibles).
 - Soporte remoto (SSH/WSL).
-- Firma de actualizaciones.
+- Firma de código efectiva: el workflow de release incluye firma/notarización condicional, pero hacen falta certificados y secretos; ver [`docs/RELEASE.md`](docs/RELEASE.md).
 
 El roadmap vive en [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
@@ -163,8 +169,9 @@ vela-ide.exe "C:\ruta\al\proyecto"
 | `F12` | Ir a definición |
 | `Shift+F12` | Buscar referencias |
 | `F2` | Renombrar símbolo |
-| `Ctrl+Shift+D` | Ejecutar diagnóstico (`cargo check`) |
-| `F5` | Depurar archivo Python / continuar |
+| `Ctrl+Shift+D` | Diagnosticar archivo activo (Rust/Python/JS/TS/JSON) |
+| `Ctrl+Alt+S` | Dividir / unir editor en dos paneles |
+| `F5` | Depurar archivo Python/JS/TS / continuar |
 | `F9` | Alternar punto de interrupción en la línea actual |
 | `F10` | Depurador: siguiente línea |
 | `F11` | Depurador: entrar en la llamada |
@@ -192,8 +199,9 @@ La sesión del proyecto se guarda en `<proyecto>/.vela/session.json`, las tareas
 `<proyecto>/.vela/tasks.json` y los puntos de interrupción en
 `<proyecto>/.vela/breakpoints.json`. Copia `.vela/` y tendrás una sesión portable.
 
-El depurador busca `python` / `py -3` en Windows y `python3` / `python` en Unix. Puedes forzar
-un intérprete concreto con la variable de entorno `VELA_PYTHON`.
+El depurador busca `python` / `py -3` en Windows y `python3` / `python` en Unix; para Node usa
+`node` / `nodejs`. Puedes forzar los ejecutables con `VELA_PYTHON` y `VELA_NODE`. El diagnóstico
+de TypeScript usa `tsc` si está en el `PATH`.
 
 **Tu clave de API de IA nunca se escribe en disco.** Vive en memoria durante la sesión; puedes
 inyectarla con la variable de entorno `VELA_API_KEY`.

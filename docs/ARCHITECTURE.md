@@ -102,12 +102,13 @@ y completar. No es un compilador ni un LSP; si el archivo es enorme o supera 1 M
 para no gastar presupuesto.
 
 ### `diagnostics.rs`
-Lanza `cargo check --message-format=short --quiet` en un hilo aparte y parsea los diagnósticos a
+Lanza `cargo check --message-format=short --quiet`, `ast.parse` (Python), `node --check` (JS),
+`tsc --noEmit` (TS) o `serde_json` (JSON) en un hilo aparte y parsea los diagnósticos a
 filas con severidad, archivo, línea, columna y mensaje. La UI los muestra en el panel Referencias
 y permite saltar a la ubicación; se cancela o reinicia si cambia el proyecto.
 
 ### `debugger.rs`
-Depurador visual de Python sin DAP ni bibliotecas externas. Lanza `python -u -X utf8 -c <trazador>`
+Depurador visual sin DAP ni bibliotecas externas. Python lanza `python -u -X utf8 -c <trazador>`
 con el archivo objetivo y un entorno con la raíz del proyecto y los puntos de interrupción
 (`VELA_DEBUG_BP`). El trazador embebido usa `sys.settrace` y `runpy.run_path`, filtra archivos
 fuera del proyecto, y en cada pausa emite una instantánea JSON (motivo, archivo relativo, línea,

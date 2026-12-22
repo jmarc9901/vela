@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -192,6 +192,11 @@ pub struct VelaApp {
     pub(crate) ws: Workspace,
     pub(crate) tabs: Vec<Tab>,
     pub(crate) active: usize,
+    /// Pestaña que se muestra en la segunda mitad del editor. `active` es
+    /// siempre la pestaña del panel que tiene el foco.
+    pub(crate) split_tab: Option<usize>,
+    pub(crate) split_focus: bool,
+    pub(crate) split_editor: EditorState,
     pub(crate) next_id: u64,
     pub(crate) editor: EditorState,
     pub(crate) search: SearchState,
@@ -260,6 +265,9 @@ impl VelaApp {
             ws: Workspace::default(),
             tabs: Vec::new(),
             active: 0,
+            split_tab: None,
+            split_focus: false,
+            split_editor: EditorState::default(),
             next_id: 1,
             editor: EditorState::default(),
             search: SearchState::default(),
@@ -320,6 +328,62 @@ impl VelaApp {
 
     pub fn active_tab_mut(&mut self) -> Option<&mut Tab> {
         self.tabs.get_mut(self.active)
+    }
+
+    /// Activa una pestaña respetando los dos paneles del editor.
+    pub fn activate_tab(&mut self, idx: usize) {
+        if idx >= self.tabs.len() {
+            return;
+        }
+        if self.split_tab == Some(idx) {
+            self.focus_pane(!self.split_focus);
+        } else {
+            self.active = idx;
+            self.editor.pending_scroll_y = Some(self.tabs[idx].scroll_y);
+        }
+        self.main_view = MainView::Editor;
+    }
+
+    /// Cambia el foco entre el panel izquierdo (`false`) y el derecho (`true`).
+    pub fn focus_pane(&mut self, right: bool) {
+        let Some(other) = self.split_tab else {
+            return;
+        };
+        if right == self.split_focus || other == self.active || other >= self.tabs.len() {
+            self.split_focus = right;
+            return;
+        }
+        self.split_tab = Some(self.active);
+        self.active = other;
+        std::mem::swap(&mut self.editor, &mut self.split_editor);
+        self.split_focus = right;
+        if let Some(tab) = self.tabs.get(self.active) {
+            self.editor.pending_scroll_y = Some(tab.scroll_y);
+        }
+    }
+
+    /// Divide el editor o vuelve a una sola columna.
+    pub fn toggle_split(&mut self) {
+        if self.split_tab.take().is_some() {
+            self.split_focus = false;
+            self.status = "Vista dividida cerrada".into();
+            return;
+        }
+        if self.tabs.len() < 2 {
+            self.toast(
+                "Abre al menos dos archivos para dividir el editor",
+                ToastKind::Warn,
+            );
+            return;
+        }
+        let other = (self.active + 1) % self.tabs.len();
+        self.split_tab = Some(other);
+        self.split_focus = false;
+        self.split_editor = EditorState::default();
+        if let Some(tab) = self.tabs.get(other) {
+            self.split_editor.pending_scroll_y = Some(tab.scroll_y);
+        }
+        self.status = "Vista dividida: clic en un panel para darle el foco".into();
     }
 
     /// Reconstruye el índice del archivo activo (definiciones y usos).
@@ -448,10 +512,16 @@ impl VelaApp {
             self.toast("Abre una carpeta antes de diagnosticar", ToastKind::Warn);
             return;
         };
-        if self.diagnostics.run(&root) {
+        let rel = self.active_tab().map(|t| t.rel.clone());
+        let started = match rel.as_deref() {
+            Some(rel) if !rel.is_empty() => self.diagnostics.run_file(&root, rel),
+            _ => self.diagnostics.run(&root),
+        };
+        if started {
             self.main_view = MainView::Editor;
             self.set_view("references");
-            self.toast("Ejecutando cargo check…", ToastKind::Info);
+            let msg = self.diagnostics.last_message.clone();
+            self.toast(msg, ToastKind::Info);
         } else {
             let msg = self.diagnostics.last_message.clone();
             self.toast(msg, ToastKind::Warn);
@@ -472,15 +542,26 @@ impl VelaApp {
             return;
         };
         let Some(tab) = self.active_tab() else {
-            self.toast("Abre un archivo Python (.py) para depurar", ToastKind::Warn);
-            return;
-        };
-        if tab.lang != crate::syntax::Lang::Python {
             self.toast(
-                "El depurador visual ejecuta archivos Python (.py)",
+                "Abre un archivo Python (.py), JavaScript (.js) o TypeScript (.ts) para depurar",
                 ToastKind::Warn,
             );
-            self.status = "Depurador visual: abre un archivo .py".into();
+            return;
+        };
+        let lower = tab.rel.to_ascii_lowercase();
+        let supported = lower.ends_with(".py")
+            || lower.ends_with(".pyw")
+            || lower.ends_with(".js")
+            || lower.ends_with(".mjs")
+            || lower.ends_with(".cjs")
+            || lower.ends_with(".ts")
+            || lower.ends_with(".tsx");
+        if !supported {
+            self.toast(
+                "El depurador visual ejecuta Python, JavaScript y TypeScript",
+                ToastKind::Warn,
+            );
+            self.status = "Depurador visual: abre .py, .js o .ts".into();
             return;
         }
         let rel = tab.rel.clone();
@@ -804,6 +885,11 @@ impl VelaApp {
                 String::new(),
             ),
             (
+                "view.split".into(),
+                "Dividir / unir editor en dos paneles".into(),
+                "Ctrl+Alt+S".into(),
+            ),
+            (
                 "view.explorer".into(),
                 "Ver explorador".into(),
                 String::new(),
@@ -836,7 +922,7 @@ impl VelaApp {
             ),
             (
                 "debug.start".into(),
-                "Depurar archivo Python / continuar".into(),
+                "Depurar archivo (Python/JS/TS) / continuar".into(),
                 "F5".into(),
             ),
             (
@@ -877,7 +963,7 @@ impl VelaApp {
             ),
             (
                 "diag.run".into(),
-                "Diagnóstico: ejecutar cargo check".into(),
+                "Diagnosticar archivo activo".into(),
                 "Ctrl+Shift+D".into(),
             ),
             ("view.settings".into(), "Ajustes".into(), "Ctrl+,".into()),
@@ -994,6 +1080,7 @@ impl VelaApp {
             "ws.map" => self.actions.push(Action::StartMap),
             "ws.exportSession" => self.export_session(),
             "ws.importSession" => self.import_session(),
+            "view.split" => self.toggle_split(),
             "view.explorer" => self.set_view("explorer"),
             "view.search" => self.set_view("search"),
             "view.session" => self.set_view("session"),
@@ -1116,8 +1203,7 @@ impl VelaApp {
 
     pub fn open_file(&mut self, rel: String, line: Option<usize>) {
         if let Some(idx) = self.tabs.iter().position(|t| t.rel == rel) {
-            self.active = idx;
-            self.main_view = MainView::Editor;
+            self.activate_tab(idx);
             if let Some(l) = line {
                 self.editor.pending_goto = Some(offset_of_line(&self.tabs[idx].buffer, l));
             }
@@ -1188,9 +1274,26 @@ impl VelaApp {
             self.modal = Some(Modal::CloseTab(idx));
             return;
         }
+        let closes_focused = idx == self.active;
+        let closes_other = self.split_tab == Some(idx);
         self.tabs.remove(idx);
+        if closes_focused || closes_other {
+            self.split_tab = None;
+            self.split_focus = false;
+        } else if let Some(other) = self.split_tab {
+            if other > idx {
+                self.split_tab = Some(other - 1);
+            }
+        }
+        if idx < self.active {
+            self.active -= 1;
+        }
         if self.active >= self.tabs.len() {
             self.active = self.tabs.len().saturating_sub(1);
+        }
+        if self.split_tab == Some(self.active) {
+            self.split_tab = None;
+            self.split_focus = false;
         }
         self.session_dirty = true;
     }
@@ -1202,6 +1305,9 @@ impl VelaApp {
         }
         self.tabs.clear();
         self.active = 0;
+        self.split_tab = None;
+        self.split_focus = false;
+        self.split_editor = EditorState::default();
         self.notes.clear();
         self.debugger.stop();
         self.debugger.load_breakpoints(&path);
@@ -1632,7 +1738,7 @@ impl VelaApp {
         if self.diagnostics.poll() {
             let errors = self.diagnostics.error_count();
             let warnings = self.diagnostics.warning_count();
-            self.status = format!("cargo check · {errors} error(es), {warnings} aviso(s)");
+            self.status = format!("Diagnóstico · {errors} error(es), {warnings} aviso(s)");
             let kind = if errors > 0 {
                 ToastKind::Error
             } else if warnings > 0 {
@@ -1674,12 +1780,10 @@ impl VelaApp {
                 break;
             }
         }
-        if self.settings.notch {
-            if crate::notch::show(ctx, self.notch_data(), self.palette) {
-                // El usuario cerró el Notch desde su propia ventana.
-                self.settings.notch = false;
-                self.settings_dirty = true;
-            }
+        if self.settings.notch && crate::notch::show(ctx, self.notch_data(), self.palette) {
+            // El usuario cerró el Notch desde su propia ventana.
+            self.settings.notch = false;
+            self.settings_dirty = true;
         }
         if self.ws.scanning
             || self.map.building
@@ -1768,10 +1872,11 @@ impl VelaApp {
                     }
                     "tab.next" => {
                         if !self.tabs.is_empty() {
-                            self.active = (self.active + 1) % self.tabs.len();
-                            self.editor.pending_scroll_y = Some(self.tabs[self.active].scroll_y);
+                            let next = (self.active + 1) % self.tabs.len();
+                            self.activate_tab(next);
                         }
                     }
+                    "view.split" => self.toggle_split(),
                     "sidebar.toggle" => self.sidebar_visible = !self.sidebar_visible,
                     "dock.toggle" => {
                         self.settings.dock_open = !self.settings.dock_open;

@@ -177,6 +177,7 @@ pub struct EditorOut {
     pub toggle_breakpoint: Option<usize>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut Ui,
     tab: &mut Tab,
@@ -338,7 +339,7 @@ pub fn show(
             egui::pos2(gutter_rect.right() - 1.0, gutter_rect.top()),
             egui::pos2(gutter_rect.right() - 1.0, gutter_rect.bottom()),
         ],
-        Stroke::new(1.0, p.line_soft),
+        Stroke::new(1.0_f32, p.line_soft),
     );
 
     let first = ((offset.y - 6.0) / row_h).floor().max(0.0) as usize;
@@ -369,7 +370,7 @@ pub fn show(
                     egui::pos2(gutter_rect.left(), y + 2.0),
                     egui::pos2(gutter_rect.left(), y + row_h - 2.0),
                 ],
-                Stroke::new(2.5, p.accent),
+                Stroke::new(2.5_f32, p.accent),
             );
         } else if is_current {
             painter.rect_filled(
@@ -385,7 +386,7 @@ pub fn show(
                     egui::pos2(gutter_rect.left(), y + 2.0),
                     egui::pos2(gutter_rect.left(), y + row_h - 2.0),
                 ],
-                Stroke::new(2.0, p.accent),
+                Stroke::new(2.0_f32, p.accent),
             );
         }
         if is_breakpoint || is_debug {
@@ -393,10 +394,10 @@ pub fn show(
             if is_breakpoint {
                 painter.circle_filled(center, 3.6, p.red);
                 if is_debug {
-                    painter.circle_stroke(center, 5.4, Stroke::new(1.2, p.accent));
+                    painter.circle_stroke(center, 5.4, Stroke::new(1.2_f32, p.accent));
                 }
             } else {
-                painter.circle_stroke(center, 3.6, Stroke::new(1.5, p.accent));
+                painter.circle_stroke(center, 3.6, Stroke::new(1.5_f32, p.accent));
             }
         }
         painter.text(
@@ -450,7 +451,7 @@ pub fn show(
 fn find_bar(ui: &mut Ui, p: &Palette, st: &mut EditorState, tab: &mut Tab) {
     egui::Frame::none()
         .fill(p.bg_elev)
-        .stroke(Stroke::new(1.0, p.line_soft))
+        .stroke(Stroke::new(1.0_f32, p.line_soft))
         .rounding(Rounding::same(theme::R_MD))
         .inner_margin(Margin::symmetric(8.0, 6.0))
         .show(ui, |ui| {

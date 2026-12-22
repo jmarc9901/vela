@@ -65,7 +65,7 @@ pub fn top_bar(app: &mut VelaApp, ctx: &Context) {
                 ui.painter().rect_stroke(
                     chip_rect,
                     Rounding::same(7.0),
-                    Stroke::new(1.0, p.line_soft),
+                    Stroke::new(1.0_f32, p.line_soft),
                 );
                 paint_icon(
                     ui.painter(),
@@ -105,7 +105,7 @@ pub fn top_bar(app: &mut VelaApp, ctx: &Context) {
                 ui.painter().rect_stroke(
                     omni_rect,
                     Rounding::same(8.0),
-                    Stroke::new(1.0, p.line),
+                    Stroke::new(1.0_f32, p.line),
                 );
                 paint_icon(
                     ui.painter(),
@@ -241,7 +241,7 @@ pub fn top_bar(app: &mut VelaApp, ctx: &Context) {
             let r = ui.max_rect();
             ui.painter().line_segment(
                 [r.left_bottom(), r.right_bottom()],
-                Stroke::new(1.0, p.line_soft),
+                Stroke::new(1.0_f32, p.line_soft),
             );
         });
 }
@@ -503,51 +503,154 @@ pub fn main_area(app: &mut VelaApp, ctx: &Context) {
                     if app.tabs.is_empty() {
                         welcome(app, ui);
                     } else {
-                        let idx = app.active.min(app.tabs.len() - 1);
-                        app.active = idx;
-                        let budget = app.perf.budget_bytes();
-                        let tab_id = app.tabs[idx].id;
-                        let active_rel = app.tabs[idx].rel.clone();
-                        let breakpoints = app.debugger.breakpoints_for(&active_rel);
-                        let debug_line = if app.debugger.active
-                            && app.debugger.current_file == active_rel
-                            && app.debugger.current_line > 0
-                        {
-                            Some(app.debugger.current_line)
+                        app.active = app.active.min(app.tabs.len() - 1);
+                        let split = app
+                            .split_tab
+                            .filter(|i| *i < app.tabs.len() && *i != app.active);
+                        app.split_tab = split;
+                        if let Some(other) = split {
+                            let active = app.active;
+                            let (left, right) = if app.split_focus {
+                                (other, active)
+                            } else {
+                                (active, other)
+                            };
+                            let left_focus = !app.split_focus;
+                            let right_focus = app.split_focus;
+                            let mut click_left = false;
+                            let mut click_right = false;
+                            let total_w = ui.available_width();
+                            let total_h = ui.available_height();
+                            let gap = 1.0;
+                            let pane_w = ((total_w - gap) / 2.0).max(180.0);
+                            ui.horizontal_top(|ui| {
+                                ui.spacing_mut().item_spacing.x = 0.0;
+                                ui.allocate_ui_with_layout(
+                                    Vec2::new(pane_w, total_h),
+                                    Layout::top_down(egui::Align::Min),
+                                    |ui| {
+                                        click_left = editor_pane(app, ui, left, left_focus);
+                                    },
+                                );
+                                let (sep, _) =
+                                    ui.allocate_exact_size(Vec2::new(gap, total_h), Sense::hover());
+                                ui.painter().rect_filled(sep, 0.0, app.palette.line_soft);
+                                ui.allocate_ui_with_layout(
+                                    Vec2::new(pane_w, total_h),
+                                    Layout::top_down(egui::Align::Min),
+                                    |ui| {
+                                        click_right = editor_pane(app, ui, right, right_focus);
+                                    },
+                                );
+                            });
+                            if click_left && app.split_focus {
+                                app.focus_pane(false);
+                            } else if click_right && !app.split_focus {
+                                app.focus_pane(true);
+                            }
                         } else {
-                            None
-                        };
-                        let out = {
-                            let tab = &mut app.tabs[idx];
-                            editor::show(
-                                ui,
-                                tab,
-                                &app.palette,
-                                &app.settings,
-                                &mut app.editor,
-                                budget,
-                                &breakpoints,
-                                debug_line,
-                            )
-                        };
-                        if out.changed {
-                            app.session_dirty = true;
-                        }
-                        if out.changed || app.symbols_tab != tab_id {
-                            app.refresh_symbols();
-                        } else {
-                            app.cursor_symbol = app.current_symbol();
-                        }
-                        if out.goto_request {
-                            app.goto_definition();
-                        }
-                        if let Some(line) = out.toggle_breakpoint {
-                            app.toggle_breakpoint_for(&active_rel, line);
+                            editor_pane(app, ui, app.active, true);
                         }
                     }
                 });
         }
     }
+}
+
+/// Dibuja una pestaña en un panel del editor (izquierdo o dividido).
+/// Devuelve `true` si el usuario hizo clic dentro para darle el foco.
+fn editor_pane(app: &mut VelaApp, ui: &mut Ui, idx: usize, focused: bool) -> bool {
+    let p = app.palette;
+    let Some(rel) = app.tabs.get(idx).map(|t| t.rel.clone()) else {
+        return false;
+    };
+    let (head_rect, head_resp) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
+    ui.painter().rect_filled(head_rect, 0.0, p.bg_panel);
+    if focused {
+        ui.painter().line_segment(
+            [
+                Pos2::new(head_rect.left() + 8.0, head_rect.bottom() - 1.0),
+                Pos2::new(head_rect.right() - 8.0, head_rect.bottom() - 1.0),
+            ],
+            Stroke::new(1.5_f32, p.accent),
+        );
+    }
+    paint_icon(
+        ui.painter(),
+        Icon::File,
+        Rect::from_center_size(
+            Pos2::new(head_rect.left() + 14.0, head_rect.center().y),
+            Vec2::splat(11.0),
+        ),
+        if focused { p.accent } else { p.text_faint },
+    );
+    ui.painter().text(
+        Pos2::new(head_rect.left() + 24.0, head_rect.center().y),
+        Align2::LEFT_CENTER,
+        truncate(&rel, 48),
+        FontId::proportional(10.5),
+        if focused { p.text } else { p.text_muted },
+    );
+    if focused {
+        ui.painter().text(
+            Pos2::new(head_rect.right() - 10.0, head_rect.center().y),
+            Align2::RIGHT_CENTER,
+            "foco",
+            FontId::proportional(9.0),
+            p.accent,
+        );
+    }
+    let mut focus_clicked = head_resp.clicked();
+
+    let budget = app.perf.budget_bytes();
+    let tab_id = app.tabs[idx].id;
+    let breakpoints = app.debugger.breakpoints_for(&rel);
+    let debug_line =
+        if app.debugger.active && app.debugger.current_file == rel && app.debugger.current_line > 0
+        {
+            Some(app.debugger.current_line)
+        } else {
+            None
+        };
+    let out = {
+        let tab = &mut app.tabs[idx];
+        let st = if focused {
+            &mut app.editor
+        } else {
+            &mut app.split_editor
+        };
+        editor::show(
+            ui,
+            tab,
+            &app.palette,
+            &app.settings,
+            st,
+            budget,
+            &breakpoints,
+            debug_line,
+        )
+    };
+    if out.response.clicked() {
+        focus_clicked = true;
+    }
+    if out.changed {
+        app.session_dirty = true;
+    }
+    if focused {
+        if out.changed || app.symbols_tab != tab_id {
+            app.refresh_symbols();
+        } else {
+            app.cursor_symbol = app.current_symbol();
+        }
+        if out.goto_request {
+            app.goto_definition();
+        }
+    }
+    if let Some(line) = out.toggle_breakpoint {
+        app.toggle_breakpoint_for(&rel, line);
+    }
+    focus_clicked
 }
 
 fn tab_strip(app: &mut VelaApp, ui: &mut Ui) {
@@ -585,14 +688,14 @@ fn tab_strip(app: &mut VelaApp, ui: &mut Ui) {
                         ui.painter().rect_stroke(
                             rect,
                             Rounding::same(7.0),
-                            Stroke::new(1.0, p.line_soft),
+                            Stroke::new(1.0_f32, p.line_soft),
                         );
                         ui.painter().line_segment(
                             [
                                 Pos2::new(rect.left() + 8.0, rect.bottom() - 1.0),
                                 Pos2::new(rect.right() - 8.0, rect.bottom() - 1.0),
                             ],
-                            Stroke::new(1.5, p.accent),
+                            Stroke::new(1.5_f32, p.accent),
                         );
                     } else if resp.hovered() {
                         ui.painter()
@@ -686,12 +789,33 @@ fn tab_strip(app: &mut VelaApp, ui: &mut Ui) {
                         .unwrap_or_default();
                     menu = Some(Action::NewFile(dir));
                 }
+                let (split_rect, split_resp) =
+                    ui.allocate_exact_size(Vec2::new(26.0, 26.0), Sense::click());
+                if split_resp.hovered() {
+                    ui.painter()
+                        .rect_filled(split_rect, Rounding::same(6.0), p.bg_hover);
+                }
+                paint_icon(
+                    ui.painter(),
+                    Icon::Layout,
+                    split_rect.shrink(7.0),
+                    if app.split_tab.is_some() || split_resp.hovered() {
+                        p.accent
+                    } else {
+                        p.text_faint
+                    },
+                );
+                if split_resp
+                    .on_hover_text("Dividir / unir editor (Ctrl+Alt+S)")
+                    .clicked()
+                {
+                    app.toggle_split();
+                }
             });
         });
 
     if let Some(i) = clicked {
-        app.active = i;
-        app.main_view = MainView::Editor;
+        app.activate_tab(i);
     }
     if let Some(i) = close {
         app.actions.push(Action::CloseTab(i));
@@ -742,18 +866,16 @@ fn crumbs(app: &mut VelaApp, ui: &mut Ui) {
             if w::icon_button(ui, &p, Icon::Close, 22.0, false)
                 .on_hover_text("Cerrar pestaña (Ctrl+W)")
                 .clicked()
+                && !app.tabs.is_empty()
             {
-                if !app.tabs.is_empty() {
-                    app.actions.push(Action::CloseTab(app.active));
-                }
+                app.actions.push(Action::CloseTab(app.active));
             }
             if w::icon_button(ui, &p, Icon::Refresh, 22.0, false)
                 .on_hover_text("Recargar desde disco")
                 .clicked()
+                && !app.tabs.is_empty()
             {
-                if !app.tabs.is_empty() {
-                    app.actions.push(Action::ReloadTab(app.active));
-                }
+                app.actions.push(Action::ReloadTab(app.active));
             }
             if w::icon_button(ui, &p, Icon::Search, 22.0, false)
                 .on_hover_text("Buscar en el archivo (Ctrl+F)")
@@ -764,10 +886,9 @@ fn crumbs(app: &mut VelaApp, ui: &mut Ui) {
             if w::icon_button(ui, &p, Icon::Save, 22.0, false)
                 .on_hover_text("Guardar (Ctrl+S)")
                 .clicked()
+                && !app.tabs.is_empty()
             {
-                if !app.tabs.is_empty() {
-                    app.actions.push(Action::SaveTab(app.active));
-                }
+                app.actions.push(Action::SaveTab(app.active));
             }
         });
     });
@@ -856,7 +977,7 @@ fn welcome(app: &mut VelaApp, ui: &mut Ui) {
                         ui.painter().rect_stroke(
                             rect,
                             Rounding::same(theme::R_MD),
-                            Stroke::new(1.0, p.line_soft),
+                            Stroke::new(1.0_f32, p.line_soft),
                         );
                         paint_icon(
                             ui.painter(),
@@ -981,7 +1102,7 @@ fn map_view(app: &mut VelaApp, ctx: &Context) {
                 }
                 let bc = back_rect.center();
                 let bstroke = Stroke::new(
-                    1.6,
+                    1.6_f32,
                     if back_resp.hovered() {
                         p.text
                     } else {
@@ -1131,7 +1252,7 @@ fn palette_overlay(app: &mut VelaApp, ctx: &Context) {
         .show(ctx, |ui| {
             egui::Frame::none()
                 .fill(p.bg_elev)
-                .stroke(Stroke::new(1.0, p.line))
+                .stroke(Stroke::new(1.0_f32, p.line))
                 .rounding(Rounding::same(theme::R_LG))
                 .shadow(egui::epaint::Shadow {
                     offset: Vec2::new(0.0, 18.0),
@@ -1194,7 +1315,7 @@ fn palette_overlay(app: &mut VelaApp, ctx: &Context) {
                             }
                         }
                         if !app.palette_ui.query.trim().is_empty() {
-                            filtered.sort_by(|a, b| b.1.cmp(&a.1));
+                            filtered.sort_by_key(|x| std::cmp::Reverse(x.1));
                         }
                     }
                     if app.palette_ui.selected >= filtered.len() {
@@ -1381,7 +1502,7 @@ fn modal_overlay(app: &mut VelaApp, ctx: &Context) {
         .show(ctx, |ui| {
             egui::Frame::none()
                 .fill(p.bg_elev)
-                .stroke(Stroke::new(1.0, p.line))
+                .stroke(Stroke::new(1.0_f32, p.line))
                 .rounding(Rounding::same(theme::R_LG))
                 .shadow(egui::epaint::Shadow {
                     offset: Vec2::new(0.0, 20.0),
@@ -1902,7 +2023,7 @@ fn about_overlay(app: &mut VelaApp, ctx: &Context) {
         .show(ctx, |ui| {
             egui::Frame::none()
                 .fill(p.bg_elev)
-                .stroke(Stroke::new(1.0, p.line))
+                .stroke(Stroke::new(1.0_f32, p.line))
                 .rounding(Rounding::same(theme::R_LG))
                 .shadow(egui::epaint::Shadow {
                     offset: Vec2::new(0.0, 20.0),
@@ -2029,7 +2150,7 @@ fn toasts_overlay(app: &mut VelaApp, ctx: &Context) {
                     };
                     egui::Frame::none()
                         .fill(p.bg_elev)
-                        .stroke(Stroke::new(1.0, color.gamma_multiply(0.55)))
+                        .stroke(Stroke::new(1.0_f32, color.gamma_multiply(0.55)))
                         .rounding(Rounding::same(theme::R_MD))
                         .shadow(egui::epaint::Shadow {
                             offset: Vec2::new(0.0, 8.0),
@@ -2076,8 +2197,8 @@ fn fuzzy(needle: &str, hay: &str) -> Option<i32> {
     let mut last: Option<usize> = None;
     for &c in &n {
         let mut found = None;
-        for i in hi..h.len() {
-            if h[i] == c {
+        for (i, &hc) in h.iter().enumerate().skip(hi) {
+            if hc == c {
                 found = Some(i);
                 break;
             }

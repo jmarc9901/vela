@@ -19,7 +19,7 @@ fricción. *Cumplido.*
 - ✅ Librería de iconos de trazo generados en código.
 - ✅ Notch always-on-top.
 - ✅ Atajos configurables desde Ajustes y `config.json`.
-- 🔜 Splits de editor y multi-workspace en una ventana.
+- 🟡 Splits de editor (dos paneles) listos; 🔜 multi-workspace en una ventana.
 
 ## Fase 2 — IA como colaborador
 
@@ -46,10 +46,10 @@ fricción. *Cumplido.*
 - ⬜ LSP por stdio para Rust, TypeScript y Python.
 - 🟡 Núcleo propio sin LSP: índice de símbolos tolerante por archivo activo, ir a definición,
   referencias, renombre y completado léxico.
-- 🟡 Diagnósticos de Rust con `cargo check --message-format=short` en hilo aparte y panel clicable.
-- 🟡 Depurador visual propio para Python (`sys.settrace`): puntos de interrupción, pasos, pila,
-  variables con cambios, traza y salida en panel integrado.
-- ⬜ LSP/depurador nativo para Rust y JavaScript/TypeScript.
+- 🟡 Diagnósticos multilingües en hilo aparte y panel clicable (Rust, Python, JS/TS y JSON).
+- ✅ Depurador visual propio para Python (`sys.settrace`) y JavaScript/TypeScript (inspector de Node):
+  puntos de interrupción, pasos, pila, variables con cambios, traza y salida en panel integrado.
+- ⬜ LSP y depurador nativo para Rust.
 - ⬜ Formateo y linting externos con presets.
 - ⬜ Git: staging por hunks y ramas desde la UI.
 
@@ -68,14 +68,14 @@ Criterio: el agente propone, tú dispones. Ninguna acción destructiva sin aprob
 
 - 🟡 Windows x86_64 (objetivo principal, ya compila y se empaqueta en release).
 - 🟡 Linux x86_64 (compilación y tests en CI; paquete tar.gz en release).
-- ⬜ macOS (Apple Silicon e Intel).
+- 🟡 macOS (CI y paquete en release; firma/notarización condicional y binario aún x64).
 - ⬜ Modo portable real (config junto al ejecutable).
-- ⬜ Actualizaciones firmadas (release incluye sumas SHA-256, aún sin firma de código).
+- 🟡 Firma/notarización condicional en el workflow (Authenticode, GPG, codesign+notarytool) y sumas SHA-256; faltan certificados/secretos reales (ver `docs/RELEASE.md`).
 - ⬜ Accesibilidad auditada con lector de pantalla.
 
 ## Fase 7 — Diferenciación profunda
 
-- 🟡 Depuración multi-lenguaje con UI propia (Python operativo; Rust/JS pendientes).
+- 🟡 Depuración multi-lenguaje con UI propia (Python y JS/TS operativos; Rust pendiente).
 - ⬜ Integración con el ecosistema de utilidades Windows del autor.
 - ⬜ Modo enfoque: solo editor y consola.
 - ⬜ Perfiles de rendimiento por proyecto.
